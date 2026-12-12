@@ -168,11 +168,10 @@ other), not improve it:
 - `src/phases/new-battle-phase.ts`: `prune-stale-pokemon-assets.js` (adds the
   `pruneStaleAssets()` call) and `prune-stale-move-anim-assets.js` (adds
   `pruneMoveAnimAssets()` right after it) — same dependency, not independent.
-- `src/scene-base.ts`: `patches/mobile/node/skip-legacy-ui-duplicate-
-  textures.js` and `patches/android/node/fix-android-image-paths.js` — see
-  "Memory usage" above for the ordering dependency between them (not
-  independent in this one case — the android patch's anchors were written
-  to expect the mobile patch's output).
+- Memory-usage group (`prune-stale-pokemon-assets.js`, `prune-stale-move-anim-assets.js`,
+  `skip-legacy-ui-duplicate-textures.js`): **disabled by default** (`MEMORY_PATCHES_ENABLED=false`)
+  since upstream's `src/asset-manager.ts` replaced the code they anchor on. `fix-android-image-paths.js`
+  no longer depends on them: it now patches `imageAsset()` in `src/asset-requests.ts`.
 
 ## Everything else (single-file, single-feature patches)
 

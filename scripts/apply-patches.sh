@@ -17,7 +17,12 @@ PLATFORM="${1:-all}"
 # upstream release. Leaves app-settings-menu.js's "Aggressive Memory Saving"
 # toggle row in place either way (harmless no-op UI row when these patches
 # themselves are skipped).
-MEMORY_PATCHES_ENABLED="${MEMORY_PATCHES_ENABLED:-true}"
+# DEFAULT IS NOW false: upstream beta replaced the code these patches anchor on
+# (loadPokemonAtlas()/getActiveKeys()/SceneBase.loadImage were removed in favor
+# of src/asset-manager.ts, which ref-counts assets and sweeps unused ones on
+# next-encounter / biome-switch). None of the three apply any more, and the
+# upstream manager covers what they did. Re-enable only after porting them.
+MEMORY_PATCHES_ENABLED="${MEMORY_PATCHES_ENABLED:-false}"
 
 source "$(dirname "$0")/patch-lib.sh"
 
