@@ -216,11 +216,19 @@ export class OfflinePreferencesUiHandler extends BaseSettingsUiHandler {
         localStorage.setItem(DAILY_SEED_KEY, seed);
         localStorage.setItem(DAILY_SEED_FETCHED_AT_KEY, Date.now().toString());
         this.refreshDailySeedInfo();
-        this.showText("Daily seed updated.", 0, () => this.showText("", 0), 1500);
+        this.showText("Daily seed updated.", {
+          delay: 0,
+          callback: () => this.showText("", { delay: 0 }),
+          callbackDelay: 1500,
+        });
       })
       .catch(err => {
         console.error("Force daily seed fetch failed:", err);
-        this.showText("Could not fetch daily seed. Check the console for details.", 0, () => this.showText("", 0), 1500);
+        this.showText("Could not fetch daily seed. Check the console for details.", {
+          delay: 0,
+          callback: () => this.showText("", { delay: 0 }),
+          callbackDelay: 1500,
+        });
       })
       .finally(() => {
         this.setRowText("forceDailySeed", "Update");
