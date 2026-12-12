@@ -17,6 +17,15 @@
       "category": "games",
       "versions": [
         {
+          "version": "1.12.3.0.421",
+          "buildVersion": "421",
+          "date": "2026-12-12",
+          "localizedDescription": "PokéRogue Offline 1.12.3.0 — based on the latest PokéRogue main branch.",
+          "downloadURL": "https://github.com/PokeRogue-Offline/pokerogue-offline/releases/download/v1.12.3.0-421/PokeRogueOffline.ipa",
+          "size": 552709125,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "1.12.2.8.390",
           "buildVersion": "390",
           "date": "2026-11-18",
@@ -50,15 +59,6 @@
           "localizedDescription": "PokéRogue Offline 1.12.2.5 — based on the latest PokéRogue main branch.",
           "downloadURL": "https://github.com/PokeRogue-Offline/pokerogue-offline/releases/download/v1.12.2.5-367/PokeRogueOffline.ipa",
           "size": 551488034,
-          "minOSVersion": "15.0"
-        },
-        {
-          "version": "1.12.2.4.364",
-          "buildVersion": "364",
-          "date": "2026-11-05",
-          "localizedDescription": "PokéRogue Offline 1.12.2.4 — based on the latest PokéRogue main branch.",
-          "downloadURL": "https://github.com/PokeRogue-Offline/pokerogue-offline/releases/download/v1.12.2.4-364/PokeRogueOffline.ipa",
-          "size": 551102594,
           "minOSVersion": "15.0"
         }
       ]
