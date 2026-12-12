@@ -740,8 +740,7 @@ if (battleSceneSrc.includes("touchOverlayOpacity")) {
     `      if (key === "shopOverlayOpacity" && typeof value === "number") {\n` +
     `        this.updateShopOverlayOpacity(value);\n` +
     `        return;\n` +
-    `      }\n` +
-    `    });`;
+    `      }\n`;
   requireAnchor(battleSceneSrc, LISTENER_ANCHOR, "shopOverlayOpacity listener in battle-scene.ts");
   battleSceneSrc = battleSceneSrc.replace(
     LISTENER_ANCHOR,
@@ -755,8 +754,7 @@ if (battleSceneSrc.includes("touchOverlayOpacity")) {
       `          touchControls.style.setProperty("--touch-control-idle-opacity", value.toString());\n` +
       `        }\n` +
       `        return;\n` +
-      `      }\n` +
-      `    });`,
+      `      }\n`,
   );
 
   writeFile(BATTLE_SCENE_PATH, battleSceneSrc);
