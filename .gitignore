@@ -7,6 +7,7 @@ pnpm-debug.log*
 # ── PokeRogue source clone / build output ───────────────────────────────────
 # CI always clones pokerogue-src fresh; nothing under it should ever be committed.
 pokerogue-src/
+pokerogue-src-pristine/
 dist/
 build/
 out/
