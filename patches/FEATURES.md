@@ -83,39 +83,31 @@ first three — each documents its ordering requirement in its own header:
 
 ## Memory usage (reduce forced reloads on mobile)
 
-Two independent fixes for unmanaged memory growth over a long play session
-(the game never reloads the tab between runs, so nothing else ever frees
-these). Investigated and found to have zero anchor overlap with any other
-patch at the time they were written:
+Unmanaged memory growth over a long play session (the game never reloads the
+tab between runs). Policy: **our previous behavior wins unless upstream does it
+better.** Upstream beta now has `src/asset-manager.ts` (tracks every loaded
+asset, `sweep()` unloads what is unneeded), so the old hand-rolled tracking was
+dropped and our behavior is layered on top of it:
 
-- `patches/all/node/prune-stale-pokemon-assets.js` — the core fix. Frees
-  Pokemon sprite textures/anims and cry audio buffers for species no longer
-  on the field, once per wave transition, using the upstream
-  `getActiveKeys()` helper (`battle-scene.ts`) that previously only backed
-  the egg-hatch screen's own cleanup. Gated by a kill-switch setting
-  (`settings.offline.aggressiveMemorySaving`, default on) added to
-  `app-settings-menu.js`'s Preferences tab — depends on that patch having
-  already run, same as `damage-preview.js`'s settings.
-- `patches/all/node/prune-stale-move-anim-assets.js` — sibling fix for move
-  animations (issue #11 idea #2, reported/prototyped by @mleo2003): frees
-  `loadMoveAnimAssets()`'s spritesheets/backgrounds/`battle_anims/*` sound
-  buffers once no Pokemon on either side still knows that move, plus a
-  one-shot `sound.sounds` sweep for sounds Phaser never destroys because
-  they were stopped/interrupted before firing `COMPLETE`. Same
-  `aggressiveMemorySaving` gate, added as `BattleScene.pruneMoveAnimAssets()`
-  right next to `pruneStaleAssets()` — **not independent** of
-  `prune-stale-pokemon-assets.js`: it anchors on code that patch introduces,
-  so `apply-patches.sh` runs it immediately after, inside the same
-  `MEMORY_PATCHES_ENABLED` block.
-- `patches/mobile/node/skip-legacy-ui-duplicate-textures.js` — unrelated,
-  smaller fix: stops unconditionally loading a duplicate `_legacy` copy of
-  every UI texture/spritesheet/atlas at boot unless the player has actually
-  opted into Legacy theme. Mobile-only (desktop has no memory pressure
-  problem here). Shares `src/scene-base.ts` with `fix-android-image-paths.js`
-  (see "Shared files" below) — always applied *before* it, since
-  `apply-patches.sh` runs `mobile` before `android`; `fix-android-image-
-  paths.js`'s anchors were resynced in the same change to expect this
-  patch's guard already in place.
+- `patches/all/node/memory-saving-asset-manager.js` (+ new files
+  `new-files/src/system/offline/memory-saving.ts` and `scooom-dev.ts`) — calls
+  upstream's `assetManager.sweep()` from `NewBattlePhase` on **every wave**
+  (upstream only sweeps after trainer fights, on biome change and every 5th
+  wave), then destroys idle one-shot `se/`, `battle_anims/`, `cry/` Sound
+  objects that Phaser never frees (upstream does not). *What* is unloaded is
+  upstream's call (broader and safer than our old `getActiveKeys()` approach:
+  Transform/Illusion/fusion/move queue/delayed attacks, textures still on
+  screen, audio only after playback). Gated by the kill-switch
+  `settings.offline.aggressiveMemorySaving` (default on) from
+  `app-settings-menu.js`, so it must run after that patch. `isScoomDev` builds
+  also log each wave to console and the capped `offline_memoryPatchLog`
+  localStorage key. Replaces `prune-stale-pokemon-assets.js` and
+  `prune-stale-move-anim-assets.js`.
+- `patches/mobile/node/skip-legacy-ui-duplicate-textures.js` — stops loading
+  a `_legacy` duplicate of every UI texture/spritesheet/atlas at boot unless
+  the player's persisted theme is Legacy (upstream still loads them, with a
+  TODO). Mobile-only. Patches `src/asset-requests.ts`, shared with
+  `fix-android-image-paths.js` (see "Shared files").
 
 ## Touch controls
 
@@ -159,19 +151,14 @@ other), not improve it:
 - `src/main.ts`: `patches/all/node/enable-touch-controls-quad-tap.js` and
   `patches/mobile/node/background-audio-pause.js` — two independent
   startup listeners.
-- `src/battle-scene.ts`: `app-settings-menu.js` (Touch Button Opacity
-  live-apply listener) and `patches/all/node/prune-stale-pokemon-assets.js`
-  (sprite/cry tracking + eviction) — unrelated concerns, non-overlapping
-  anchors. `patches/all/node/prune-stale-move-anim-assets.js` also touches
-  this file, but is NOT independent of `prune-stale-pokemon-assets.js` here —
-  see "Memory usage" above.
-- `src/phases/new-battle-phase.ts`: `prune-stale-pokemon-assets.js` (adds the
-  `pruneStaleAssets()` call) and `prune-stale-move-anim-assets.js` (adds
-  `pruneMoveAnimAssets()` right after it) — same dependency, not independent.
-- Memory-usage group (`prune-stale-pokemon-assets.js`, `prune-stale-move-anim-assets.js`,
-  `skip-legacy-ui-duplicate-textures.js`): **disabled by default** (`MEMORY_PATCHES_ENABLED=false`)
-  since upstream's `src/asset-manager.ts` replaced the code they anchor on. `fix-android-image-paths.js`
-  no longer depends on them: it now patches `imageAsset()` in `src/asset-requests.ts`.
+- `src/battle-scene.ts`: only `app-settings-menu.js` (Touch Button Opacity
+  live-apply listener) now; the memory patch no longer edits this file.
+- `src/phases/new-battle-phase.ts`: only `memory-saving-asset-manager.js`
+  (one import + one `pruneAssetsEveryWave()` call).
+- `src/asset-requests.ts`: `patches/mobile/node/skip-legacy-ui-duplicate-textures.js`
+  (the three `if (folder.startsWith("ui"))` guards) and
+  `patches/android/node/fix-android-image-paths.js` (two URL lines in
+  `imageAsset()`) — non-overlapping single-line anchors, order-independent.
 
 ## Everything else (single-file, single-feature patches)
 

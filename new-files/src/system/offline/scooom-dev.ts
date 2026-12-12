@@ -12,7 +12,7 @@
  * regular releases, the "-dev" OAuth/app-id flavor, and nightly - all run
  * `pnpm build --mode app`, so upstream's `isDev` is never true in anything
  * actually distributed. A dedicated flag here lets fork-only dev tooling
- * (e.g. prune-stale-pokemon-assets.js's diagnostic logging) gate on "is this
+ * (e.g. memory-saving.ts's diagnostic logging) gate on "is this
  * a Scooom dev build" without also flipping on any of upstream's own
  * isDev-gated behavior (debug menus, dexForDevs, AI overrides, etc.) that a
  * Scooom dev-flavor build was never meant to enable.
