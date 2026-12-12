@@ -79,7 +79,7 @@ ${h2}    this.initDailyRun();
 ${h2}  } else {
 ${h2}    globalScene.ui.revertMode();
 ${h2}    globalScene.ui.setMode(UiMode.MESSAGE);
-${h2}    globalScene.ui.showText("Fetching daily seed...", null, null, null, true);
+${h2}    globalScene.ui.showText("Fetching daily seed...", { prompt: true });
 ${h2}    fetch("https://pokerogue-offline.github.io/pokerogue-offline/daily-seed.txt")
 ${h2}      .then(r => {
 ${h2}        if (!r.ok) throw new Error(\`HTTP \${r.status}\`);
@@ -94,7 +94,7 @@ ${h2}        globalScene.ui.clearText();
 ${h2}        this.initDailyRun();
 ${h2}      })
 ${h2}      .catch(err => {
-${h2}        globalScene.ui.showText("Could not reach the server. Play offline daily instead?", null, () => {
+${h2}        globalScene.ui.showText("Could not reach the server. Play offline daily instead?", { callback: () => {
 ${h2}          globalScene.ui.setOverlayMode(UiMode.CONFIRM, {
 ${h2}            yesHandler: () => {
 ${h2}              // Yes: proceed
@@ -111,7 +111,7 @@ ${h2}              super.end();
 ${h2}            },
 ${h2}            yOffset: -98,
 ${h2}          });
-${h2}        });
+${h2}        } });
 ${h2}      });
 ${h2}  }
 ${h2}  return true;

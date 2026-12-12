@@ -181,19 +181,20 @@ export class OfflineBackupUiHandler extends BaseSettingsUiHandler {
         const ui = this.getUi();
         ui.showText(
           `A backup was found on ${providerName} (last played ${lastPlayed}). Restore it now? This will overwrite your current local save.`,
-          null,
-          () => {
-            ui.setOverlayMode(UiMode.CONFIRM, {
-              yesHandler: () => {
-                ui.revertMode();
-                this.showText("", 0);
-                this.performRestore(true);
-              },
-              noHandler: () => {
-                ui.revertMode();
-                this.showText("", 0);
-              },
-            });
+          {
+            callback: () => {
+              ui.setOverlayMode(UiMode.CONFIRM, {
+                yesHandler: () => {
+                  ui.revertMode();
+                  this.showText("", { delay: 0 });
+                  this.performRestore(true);
+                },
+                noHandler: () => {
+                  ui.revertMode();
+                  this.showText("", { delay: 0 });
+                },
+              });
+            },
           },
         );
       })
@@ -207,7 +208,11 @@ export class OfflineBackupUiHandler extends BaseSettingsUiHandler {
     if (backupManager.getActiveProvider().isAuthenticated()) {
       return true;
     }
-    this.showText("Connect your account first.", 0, () => this.showText("", 0), 1500);
+    this.showText("Connect your account first.", {
+      delay: 0,
+      callback: () => this.showText("", { delay: 0 }),
+      callbackDelay: 1500,
+    });
     return false;
   }
 
@@ -349,28 +354,33 @@ export class OfflineBackupUiHandler extends BaseSettingsUiHandler {
     const ui = this.getUi();
     ui.showText(
       `Disconnect from ${providerName}? You'll need to sign in again to sync.`,
-      null,
-      () => {
-        ui.setOverlayMode(UiMode.CONFIRM, {
-          yesHandler: () => {
-            ui.revertMode();
-            this.showText("", 0);
-            backupManager
-              .disconnectActiveProvider()
-              .then(() => {
-                this.refreshDisplay();
-                this.refreshLastBackupPlayed();
-              })
-              .catch(err => {
-                console.error("Disconnect failed:", err);
-                this.showText("Disconnect failed. Check the console for details.", 0, () => this.showText("", 0), 1500);
-              });
-          },
-          noHandler: () => {
-            ui.revertMode();
-            this.showText("", 0);
-          },
-        });
+      {
+        callback: () => {
+          ui.setOverlayMode(UiMode.CONFIRM, {
+            yesHandler: () => {
+              ui.revertMode();
+              this.showText("", { delay: 0 });
+              backupManager
+                .disconnectActiveProvider()
+                .then(() => {
+                  this.refreshDisplay();
+                  this.refreshLastBackupPlayed();
+                })
+                .catch(err => {
+                  console.error("Disconnect failed:", err);
+                  this.showText("Disconnect failed. Check the console for details.", {
+                    delay: 0,
+                    callback: () => this.showText("", { delay: 0 }),
+                    callbackDelay: 1500,
+                  });
+                });
+            },
+            noHandler: () => {
+              ui.revertMode();
+              this.showText("", { delay: 0 });
+            },
+          });
+        },
       },
     );
   }
@@ -395,7 +405,11 @@ export class OfflineBackupUiHandler extends BaseSettingsUiHandler {
       })
       .catch(err => {
         console.error("Sign-in failed:", err);
-        this.showText("Sign-in failed. Check the console for details.", 0, () => this.showText("", 0), 1500);
+        this.showText("Sign-in failed. Check the console for details.", {
+          delay: 0,
+          callback: () => this.showText("", { delay: 0 }),
+          callbackDelay: 1500,
+        });
         this.refreshDisplay();
       })
       .finally(() => {
@@ -420,13 +434,21 @@ export class OfflineBackupUiHandler extends BaseSettingsUiHandler {
       .backupSave()
       .then(() => {
         this.setRowText("backupSave", providerName);
-        this.showText("Backup complete.", 0, () => this.showText("", 0), 1500);
+        this.showText("Backup complete.", {
+          delay: 0,
+          callback: () => this.showText("", { delay: 0 }),
+          callbackDelay: 1500,
+        });
         this.refreshLastBackupPlayed();
       })
       .catch(err => {
         console.error("Backup failed:", err);
         this.setRowText("backupSave", providerName);
-        this.showText("Backup failed. Check the console for details.", 0, () => this.showText("", 0), 1500);
+        this.showText("Backup failed. Check the console for details.", {
+          delay: 0,
+          callback: () => this.showText("", { delay: 0 }),
+          callbackDelay: 1500,
+        });
       })
       .finally(() => {
         globalScene.ui.playSelect();
@@ -447,19 +469,20 @@ export class OfflineBackupUiHandler extends BaseSettingsUiHandler {
     const ui = this.getUi();
     ui.showText(
       `This will overwrite your current save data with your ${providerName} backup. Continue?`,
-      null,
-      () => {
-        ui.setOverlayMode(UiMode.CONFIRM, {
-          yesHandler: () => {
-            ui.revertMode();
-            this.showText("", 0);
-            this.performRestore();
-          },
-          noHandler: () => {
-            ui.revertMode();
-            this.showText("", 0);
-          },
-        });
+      {
+        callback: () => {
+          ui.setOverlayMode(UiMode.CONFIRM, {
+            yesHandler: () => {
+              ui.revertMode();
+              this.showText("", { delay: 0 });
+              this.performRestore();
+            },
+            noHandler: () => {
+              ui.revertMode();
+              this.showText("", { delay: 0 });
+            },
+          });
+        },
       },
     );
   }
@@ -485,7 +508,11 @@ export class OfflineBackupUiHandler extends BaseSettingsUiHandler {
       .catch(err => {
         console.error("Restore failed:", err);
         this.setRowText("restoreBackup", "Restore");
-        this.showText("Restore failed. Check the console for details.", 0, () => this.showText("", 0), 1500);
+        this.showText("Restore failed. Check the console for details.", {
+          delay: 0,
+          callback: () => this.showText("", { delay: 0 }),
+          callbackDelay: 1500,
+        });
       });
   }
 
@@ -495,21 +522,22 @@ export class OfflineBackupUiHandler extends BaseSettingsUiHandler {
     const ui = this.getUi();
     ui.showText(
       "This will ERASE ALL local data — save, settings, everything — and cannot be undone. Continue?",
-      null,
-      () => {
-        ui.setOverlayMode(UiMode.CONFIRM, {
-          yesHandler: () => {
-            ui.revertMode();
-            this.showText("", 0);
-            localStorage.clear();
-            window.location.reload();
-          },
-          noHandler: () => {
-            ui.revertMode();
-            this.showText("", 0);
-          },
-          inputDelay: 3000, // 3-second delay before "Yes" responds to input, per the plan.
-        });
+      {
+        callback: () => {
+          ui.setOverlayMode(UiMode.CONFIRM, {
+            yesHandler: () => {
+              ui.revertMode();
+              this.showText("", { delay: 0 });
+              localStorage.clear();
+              window.location.reload();
+            },
+            noHandler: () => {
+              ui.revertMode();
+              this.showText("", { delay: 0 });
+            },
+            inputDelay: 3000, // 3-second delay before "Yes" responds to input, per the plan.
+          });
+        },
       },
     );
   }

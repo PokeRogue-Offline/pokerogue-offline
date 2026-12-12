@@ -20,27 +20,21 @@
  *   missing-texture placeholder (green box with a diagonal line).
  *
  * Fix:
- *   In loadImage, build the asset path through a helper
- *   that inserts the folder segment only when folder is non-empty, matching
- *   the pattern already used by loadAtlas.
+ *   In imageAsset() (src/asset-requests.ts - upstream moved path building out
+ *   of SceneBase.loadImage into the asset-request builders), build the asset
+ *   path through a helper that inserts the folder segment only when folder is
+ *   non-empty, matching the pattern already used by atlasAsset().
  *
- * ORDERING NOTE: patches/mobile/node/skip-legacy-ui-duplicate-textures.js
- * (part of the memory-usage project) normally runs before this one and adds
- * an `isLegacyThemeStored() &&` guard in front of the `folder.startsWith("ui")`
- * check in loadImage. But that patch - and its sibling
- * prune-stale-pokemon-assets.js - are both gated by apply-patches.sh's
- * MEMORY_PATCHES_ENABLED kill-switch, so loadImage may or may not have that
- * guard by the time this patch runs. This patch tries both shapes (with the
- * guard, and the plain upstream shape without it) so it works either way. If
- * either patch's shape of loadImage changes again, resync both variants here.
+ * Order-independent with mobile/skip-legacy-ui-duplicate-textures.js (anchors are single
+ * lines that patch doesn't touch).
  *
- * Targets: pokerogue-src/src/scene-base.ts
+ * Targets: pokerogue-src/src/asset-requests.ts
  */
 
 const fs = require("fs");
 const path = require("path");
 
-const TARGET = path.join("pokerogue-src", "src", "scene-base.ts");
+const TARGET = path.join("pokerogue-src", "src", "asset-requests.ts");
 
 if (!fs.existsSync(TARGET)) {
   console.error(`ERROR: Could not find target file: ${TARGET}`);
@@ -55,88 +49,38 @@ if (src.includes("fix-android-image-paths")) {
   process.exit(0);
 }
 
-// ── loadImage: two possible pristine shapes, depending on whether
-//    skip-legacy-ui-duplicate-textures.js (MEMORY_PATCHES_ENABLED) ran ──────
+// ── imageAsset: two single-line anchors ──────────────────────────────────────
+// Deliberately NOT the whole request-building block: mobile's
+// skip-legacy-ui-duplicate-textures.js rewrites the `if (folder.startsWith("ui"))`
+// line between these two lines, so anchoring on the block would break whenever
+// that patch has run first. Each anchor below is independent of it.
 
-const LEGACY_GUARD_COMMENT =
-  `    // Offline: skip the Legacy-theme duplicate unless the player has actually\n` +
-  `    // opted into Legacy theme (mobile only - see skip-legacy-ui-duplicate-\n` +
-  `    // textures.js header for the "switching themes needs a restart" tradeoff,\n` +
-  `    // and why this reads localStorage directly instead of \`settings\`).\n`;
+const FIRST_ANCHOR =
+  "  const requests: ImageAssetRequest[] = [{ kind: \"image\", key, url: getCachedUrl(`images/${folder}/${filename}`) }];\n";
+const FIRST_REPLACEMENT =
+  "  // fix-android-image-paths: avoid double slash when folder is empty\n" +
+  "  const imgPath = (f: string) => `images/${f ? `${f}/` : \"\"}${filename}`;\n" +
+  "  const requests: ImageAssetRequest[] = [{ kind: \"image\", key, url: getCachedUrl(imgPath(folder)) }];\n";
 
-const LOAD_IMAGE_WITH_MEMORY_PATCH = `  public loadImage(key: string, folder: string, filename = \`\${key}.png\`): this {
-    const eventReplacment = timedEventManager.getEventImageReplacement(key);
-    if (eventReplacment) {
-      folder = "events";
-      filename = \`\${eventReplacment}.png\`;
-    }
-    this.load.image(key, getCachedUrl(\`images/\${folder}/\${filename}\`));
-${LEGACY_GUARD_COMMENT}    if (isLegacyThemeStored() && folder.startsWith("ui")) {
-      folder = folder.replace("ui", "ui/legacy");
-      this.load.image(\`\${key}_legacy\`, getCachedUrl(\`images/\${folder}/\${filename}\`));
-    }
-    return this;
-  }`;
-
-const LOAD_IMAGE_WITH_MEMORY_PATCH_REPLACEMENT = `  public loadImage(key: string, folder: string, filename = \`\${key}.png\`): this {
-    const eventReplacment = timedEventManager.getEventImageReplacement(key);
-    if (eventReplacment) {
-      folder = "events";
-      filename = \`\${eventReplacment}.png\`;
-    }
-    // fix-android-image-paths: avoid double slash when folder is empty
-    const imgPath = (f: string) => \`images/\${f ? \`\${f}/\` : ""}\${filename}\`;
-    this.load.image(key, getCachedUrl(imgPath(folder)));
-${LEGACY_GUARD_COMMENT}    if (isLegacyThemeStored() && folder.startsWith("ui")) {
-      folder = folder.replace("ui", "ui/legacy");
-      this.load.image(\`\${key}_legacy\`, getCachedUrl(imgPath(folder)));
-    }
-    return this;
-  }`;
-
-const LOAD_IMAGE_PRISTINE = `  public loadImage(key: string, folder: string, filename = \`\${key}.png\`): this {
-    const eventReplacment = timedEventManager.getEventImageReplacement(key);
-    if (eventReplacment) {
-      folder = "events";
-      filename = \`\${eventReplacment}.png\`;
-    }
-    this.load.image(key, getCachedUrl(\`images/\${folder}/\${filename}\`));
-    if (folder.startsWith("ui")) {
-      folder = folder.replace("ui", "ui/legacy");
-      this.load.image(\`\${key}_legacy\`, getCachedUrl(\`images/\${folder}/\${filename}\`));
-    }
-    return this;
-  }`;
-
-const LOAD_IMAGE_PRISTINE_REPLACEMENT = `  public loadImage(key: string, folder: string, filename = \`\${key}.png\`): this {
-    const eventReplacment = timedEventManager.getEventImageReplacement(key);
-    if (eventReplacment) {
-      folder = "events";
-      filename = \`\${eventReplacment}.png\`;
-    }
-    // fix-android-image-paths: avoid double slash when folder is empty
-    const imgPath = (f: string) => \`images/\${f ? \`\${f}/\` : ""}\${filename}\`;
-    this.load.image(key, getCachedUrl(imgPath(folder)));
-    if (folder.startsWith("ui")) {
-      folder = folder.replace("ui", "ui/legacy");
-      this.load.image(\`\${key}_legacy\`, getCachedUrl(imgPath(folder)));
-    }
-    return this;
-  }`;
+const LEGACY_ANCHOR =
+  "    requests.push({ kind: \"image\", key: `${key}_legacy`, url: getCachedUrl(`images/${folder}/${filename}`) });\n";
+const LEGACY_REPLACEMENT =
+  "    requests.push({ kind: \"image\", key: `${key}_legacy`, url: getCachedUrl(imgPath(folder)) });\n";
 
 // ── Apply ─────────────────────────────────────────────────────────────────────
 
-if (src.includes(LOAD_IMAGE_WITH_MEMORY_PATCH)) {
-  src = src.replace(LOAD_IMAGE_WITH_MEMORY_PATCH, LOAD_IMAGE_WITH_MEMORY_PATCH_REPLACEMENT);
-} else if (src.includes(LOAD_IMAGE_PRISTINE)) {
-  src = src.replace(LOAD_IMAGE_PRISTINE, LOAD_IMAGE_PRISTINE_REPLACEMENT);
-} else {
-  console.error("ERROR: Could not find loadImage pattern in scene-base.ts (checked both with and without");
-  console.error("skip-legacy-ui-duplicate-textures.js's guard).");
-  console.error("The file may have been updated upstream. Manual inspection required.");
-  process.exit(1);
+for (const [anchor, label] of [
+  [FIRST_ANCHOR, "imageAsset() main request line"],
+  [LEGACY_ANCHOR, "imageAsset() legacy request line"],
+]) {
+  if (!src.includes(anchor)) {
+    console.error(`ERROR: Could not find anchor for "${label}" in asset-requests.ts.`);
+    console.error("The file may have been updated upstream. Manual inspection required.");
+    process.exit(1);
+  }
 }
+src = src.replace(FIRST_ANCHOR, FIRST_REPLACEMENT).replace(LEGACY_ANCHOR, LEGACY_REPLACEMENT);
 
 fs.writeFileSync(TARGET, src, "utf8");
-console.log(`Patched loadImage in ${TARGET}`);
+console.log(`Patched imageAsset in ${TARGET}`);
 console.log("Android image path fix applied successfully.");
