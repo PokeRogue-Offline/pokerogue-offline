@@ -14,6 +14,11 @@ include __DIR__ . '/partials/head.php';
   <div class="divider"><span class="divider-icon">✦</span></div>
 
   <section>
+    <div class="warn-box">
+      <span class="warn-box-icon">⚠️</span>
+      <span><strong>iOS sideloading is changing fast.</strong> Apple removed LocalDevVPN in December 2026, and replacements are still settling. Steps here may change without notice (last updated 27 December 2026).</span>
+    </div>
+
     <div class="install-grid">
 
       <!-- LiveContainer — STRONGLY RECOMMENDED -->
@@ -30,7 +35,7 @@ include __DIR__ . '/partials/head.php';
           <span class="sr-icon">✦</span>
           <span>
             <strong>This is the best way to run PokéRogue Offline on iOS.</strong>
-            LiveContainer lets you run unlimited IPAs inside a container — no slot limits, no manual signing, and no 7-day refresh. If you're starting from scratch, start here.
+            LiveContainer lets you run unlimited IPAs inside a container — no slot limits and no manual signing for the apps inside it. You only refresh LiveContainer itself every 7 days. If you're starting from scratch, start here.
           </span>
         </div>
 
@@ -40,7 +45,7 @@ include __DIR__ . '/partials/head.php';
         </div>
 
         <p style="color: var(--text-dim); font-size:0.97rem; margin-bottom:1.5rem;">
-          Requires a one-time computer setup with iLoader, then everything runs wirelessly from the device. Full instructions on the dedicated guide page.
+          Requires a one-time computer setup with iLoader, then refreshes happen on the device, using the free WireGuard app. Full instructions on the dedicated guide page.
         </p>
         <a href="/ios-sidestore-livecontainer.php" class="guide-link">→ Full Setup Guide</a>
       </div>
@@ -55,7 +60,7 @@ include __DIR__ . '/partials/head.php';
           <span class="badge badge-simple">Up to 3 apps</span>
         </div>
         <p style="margin-bottom:1.25rem; color: var(--text-dim); font-size:0.97rem;">
-          Wireless refresh, no PC needed after setup. Limited to 3 sideloaded apps at once, and apps must be refreshed every 7 days.
+          Refresh on the device using WireGuard, no PC needed after setup. Limited to 3 sideloaded apps at once, and apps must be refreshed every 7 days.
         </p>
         <div class="warn-box">
           <span class="warn-box-icon">⚠️</span>

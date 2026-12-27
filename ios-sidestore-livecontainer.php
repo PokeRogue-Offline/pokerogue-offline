@@ -17,6 +17,16 @@ include __DIR__ . '/partials/head.php';
 
   <div class="guide-body">
 
+    <div class="callout warning">
+      <span class="callout-icon">⚠️</span>
+      <span><strong>iOS sideloading is changing fast.</strong> In December 2026 Apple removed LocalDevVPN, the app this guide relied on. The WireGuard method below replaces it, but it is new and can be unreliable. Apps, menus and steps may change without notice. Last updated 27 December 2026. If something doesn't match what you see, <a href="/contact.php">let me know on Discord</a>.</span>
+    </div>
+
+    <div class="callout info">
+      <span class="callout-icon">ℹ️</span>
+      <span><strong>Already have LocalDevVPN?</strong> Keep it, and connect it wherever this guide says to turn on WireGuard. You can skip the WireGuard setup. If you deleted it, try downloading it again from your App Store purchase history.</span>
+    </div>
+
     <!-- REQUIREMENTS -->
     <div>
       <div class="req-box">
@@ -26,7 +36,7 @@ include __DIR__ . '/partials/head.php';
           <li><strong>Computer:</strong> macOS, Windows, or Linux — needed only for the first install.</li>
           <li><strong>Apple ID:</strong> A standard (free) Apple ID. No developer account required.</li>
           <li><strong>Wi-Fi:</strong> Your computer and iPhone must be on the same network.</li>
-          <li><strong>App Store app:</strong> Download <a href="https://apps.apple.com/app/localdevvpn/id6755608044" target="_blank">LocalDevVPN</a> from the App Store before you begin.</li>
+          <li><strong>App Store app:</strong> Download <a href="https://apps.apple.com/app/wireguard/id1441195209" target="_blank">WireGuard</a> (free) before you begin. It isn't available in every country's App Store.</li>
         </ul>
       </div>
     </div>
@@ -35,12 +45,12 @@ include __DIR__ . '/partials/head.php';
     <div class="guide-step">
       <div class="step-header">
         <span class="step-num">Step 01</span>
-        <h2 class="step-title">Device Preparation — LocalDevVPN</h2>
+        <h2 class="step-title">Device Preparation — WireGuard</h2>
       </div>
       <div class="step-body">
         <p>
-          SideStore needs a special loopback VPN tunnel running on the device to re-sign apps wirelessly.
-          The SideStore team built <strong>LocalDevVPN</strong> specifically for this purpose.
+          SideStore needs a loopback VPN tunnel on your device to re-sign apps without a computer.
+          The free <strong>WireGuard</strong> app provides it. Just install it for now; you'll set up the tunnel in Step 3.
         </p>
 
         <div class="callout warning">
@@ -49,13 +59,7 @@ include __DIR__ . '/partials/head.php';
         </div>
 
         <div class="steps">
-          <div class="step-row"><span class="step-n">1</span><span>Download <a href="https://apps.apple.com/app/localdevvpn/id6755608044" target="_blank">LocalDevVPN</a> from the App Store.</span></div>
-          <div class="step-row"><span class="step-n">2</span><span>Open the app and tap <strong>Connect</strong>. When prompted to "Allow VPN Configurations," tap <strong>Allow</strong> and enter your passcode.</span></div>
-          </div>
-
-        <div class="callout info">
-          <span class="callout-icon">ℹ️</span>
-          <span>You must have LocalDevVPN <strong>connected</strong> every time you want to install, update, or refresh apps in SideStore. It doesn't affect your internet connection — it only opens a local tunnel to the signing server.</span>
+          <div class="step-row"><span class="step-n">1</span><span>Download <a href="https://apps.apple.com/app/wireguard/id1441195209" target="_blank">WireGuard</a> from the App Store.</span></div>
         </div>
       </div>
     </div>
@@ -68,7 +72,7 @@ include __DIR__ . '/partials/head.php';
       </div>
       <div class="step-body">
         <p>
-          <a href="https://iloader.app/" target="_blank">iLoader</a> is a cross-platform sideloader used to install SideStore (and LiveContainer) onto your device from a computer. Download the version for your OS below.
+          <a href="https://iloader.app/" target="_blank">iLoader</a> is a cross-platform sideloader used to install SideStore (and LiveContainer) onto your device from a computer. Download the latest version for your OS below (2.4.8 or newer, which fixes recent Apple ID sign-in errors).
         </p>
 
         <!-- OS Tabs -->
@@ -177,21 +181,26 @@ include __DIR__ . '/partials/head.php';
         </div>
 
         <div class="sub-section">
-          <p class="sub-section-title">3 — Start the VPN Tunnel</p>
+          <p class="sub-section-title">3 — Sign in to SideStore</p>
           <div class="steps">
-          <div class="step-row"><span class="step-n">1</span><span>Open <strong>LocalDevVPN</strong> and tap <strong>Connect</strong>. You'll see a "VPN" indicator appear in your status bar when it's active.</span></div>
-          </div>
-          <div class="callout info">
-            <span class="callout-icon">ℹ️</span>
-            <span>This VPN only connects to your own device (localhost) — your internet connection is not affected, and no data is sent externally.</span>
+          <div class="step-row"><span class="step-n">1</span><span>Open the <strong>SideStore</strong> button from within LiveContainer's top-left corner on the Apps page (or launch SideStore directly if it appears as a standalone icon).</span></div>
+          <div class="step-row"><span class="step-n">2</span><span>Sign in with the <strong>same Apple ID</strong> you used in iLoader.</span></div>
           </div>
         </div>
 
         <div class="sub-section">
-          <p class="sub-section-title">4 — Sign in to SideStore</p>
+          <p class="sub-section-title">4 — Set Up the WireGuard Tunnel</p>
           <div class="steps">
-          <div class="step-row"><span class="step-n">1</span><span>Open the <strong>SideStore</strong> button from within LiveContainer's top-left corner on the Apps page (or launch SideStore directly if it appears as a standalone icon).</span></div>
-          <div class="step-row"><span class="step-n">2</span><span>Sign in with the <strong>same Apple ID</strong> you used in iLoader.</span></div>
+          <div class="step-row"><span class="step-n">1</span><span>In SideStore, go to <strong>Settings → User Customizations</strong> and tap <strong>Export WireGuard Config</strong>.</span></div>
+          <div class="step-row"><span class="step-n">2</span><span>Import that file into <strong>WireGuard</strong>. Allow the VPN configuration when asked.</span></div>
+          <div class="step-row"><span class="step-n">3</span><span>Back in SideStore, under <strong>User Customizations</strong>, turn on <strong>EMProxy (WireGuard) Server</strong>.</span></div>
+          <div class="step-row"><span class="step-n">4</span><span>Close SideStore from the app switcher and open it again.</span></div>
+          <div class="step-row"><span class="step-n">5</span><span>Go to <strong>Settings → Developer Options</strong> and tap <strong>Start EMProxy</strong>.</span></div>
+          <div class="step-row"><span class="step-n">6</span><span>Open <strong>WireGuard</strong> and turn the new tunnel on, then return to SideStore.</span></div>
+          </div>
+          <div class="callout info">
+            <span class="callout-icon">ℹ️</span>
+            <span>The tunnel only connects your device to itself. Don't see these settings? Update SideStore to the latest Nightly, or <a href="/contact.php">ask on Discord</a>.</span>
           </div>
         </div>
 
@@ -205,7 +214,7 @@ include __DIR__ . '/partials/head.php';
           </div>
           <div class="callout info">
             <span class="callout-icon">ℹ️</span>
-            <span>LocalDevVPN must remain connected during this step. If the refresh fails, make sure the VPN is active and try again.</span>
+            <span>WireGuard must stay on during this step. If the refresh fails, close SideStore from the app switcher, open it again, check WireGuard is on and retry.</span>
           </div>
         </div>
 
@@ -254,7 +263,15 @@ include __DIR__ . '/partials/head.php';
 
         <div class="callout tip">
           <span class="callout-icon">✦</span>
-          <span><strong>Ongoing maintenance:</strong> Every 7 days, open LocalDevVPN, connect, then open SideStore and tap <strong>Refresh All</strong>. This refreshes the LiveContainer certificate — any apps running inside it (including PokéRogue Offline) are renewed automatically.</span>
+          <span><strong>Ongoing maintenance:</strong> Every 7 days, turn on the tunnel in WireGuard, then open SideStore and tap <strong>Refresh All</strong>. This refreshes the LiveContainer certificate — any apps running inside it (including PokéRogue Offline) are renewed automatically. Don't leave it to the last day, in case a refresh fails.</span>
+        </div>
+
+        <div class="sub-section">
+          <p class="sub-section-title">Troubleshooting</p>
+          <div class="steps">
+          <div class="step-row"><span class="step-n">!</span><span><strong>Refresh fails after SideStore has been in the background:</strong> close it from the app switcher, open it again and tap <strong>Refresh All</strong>.</span></div>
+          <div class="step-row"><span class="step-n">!</span><span><strong>"LiveContainer is no longer available" after 7 days:</strong> reconnect to your computer and reinstall with iLoader, then reinstall the LiveContainer + SideStore IPA from inside SideStore.</span></div>
+          </div>
         </div>
       </div>
     </div>
