@@ -1,14 +1,14 @@
-<?php
-$pageTitle = "Features | PokéRogue Offline";
-$activeNav = 'features';
-include __DIR__ . '/partials/head.php';
-?>
+---
+layout: default
+title: "Features | PokéRogue Offline"
+nav: "features"
+---
 
   <div class="page-header">
     <p class="page-eyebrow">What's Included</p>
     <h1 class="page-title">Features</h1>
     <p class="page-subtitle">Everything from the official game, plus exclusive additions you won't find anywhere else.</p>
-    <a href="/index.php" class="back-link">← Back to Home</a>
+    <a href="{{ '/' | relative_url }}" class="back-link">← Back to Home</a>
   </div>
 
   <div class="divider"><span class="divider-icon">✦</span></div>
@@ -77,5 +77,3 @@ include __DIR__ . '/partials/head.php';
       </div>
     </div>
   </section>
-
-<?php include __DIR__ . '/partials/footer.php'; ?>

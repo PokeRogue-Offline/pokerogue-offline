@@ -1,0 +1,13 @@
+{% if page.footer_extra %}
+  <div class="disclaimer">
+    {{ page.footer_extra }}
+  </div>
+{% endif %}
+
+  <div class="disclaimer"{% if page.footer_extra %} style="margin-top:0.5rem;"{% endif %}>
+    PokéRogue Offline is an unofficial fan project and is not affiliated with or endorsed by the PokéRogue team.
+    PokéRogue is developed by <a href="https://github.com/pagefaultgames" target="_blank">PageFaultGames</a>.
+    This app is intended for personal use only.{% unless page.footer_links == false %} <a href="{{ '/privacy.html' | relative_url }}">Privacy Policy</a> / <a href="{{ '/tos.html' | relative_url }}">TOS</a>{% endunless %}
+  </div>
+
+  <script src="{{ '/assets/main.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>

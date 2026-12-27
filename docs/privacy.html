@@ -1,8 +1,9 @@
-<?php
-$pageTitle = "Privacy Policy | PokéRogue Offline";
-$activeNav = '';
-include __DIR__ . '/partials/head.php';
-?>
+---
+layout: default
+title: "Privacy Policy | PokéRogue Offline"
+nav: ""
+footer_links: false
+---
 
   <div class="page-header">
     <p class="page-eyebrow">Legal</p>
@@ -10,7 +11,7 @@ include __DIR__ . '/partials/head.php';
     <p class="page-subtitle">
       How PokéRogue Offline handles data in connection with Google Sign-In / Google Drive and Dropbox access.
     </p>
-    <a href="/index.php" class="back-link">← Back to Home</a>
+    <a href="{{ '/' | relative_url }}" class="back-link">← Back to Home</a>
   </div>
 
   <div class="divider"><span class="divider-icon">✦</span></div>
@@ -146,8 +147,3 @@ include __DIR__ . '/partials/head.php';
     </div>
 
   </div><!-- /guide-body -->
-
-<?php
-$footerLinks = false;
-include __DIR__ . '/partials/footer.php';
-?>

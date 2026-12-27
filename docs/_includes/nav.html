@@ -1,0 +1,25 @@
+  <nav id="top-nav">
+    <a href="{{ '/' | relative_url }}" class="nav-logo">
+      <img src="{{ '/appIcon.webp' | relative_url }}" alt="PokéRogue Offline" />
+      PokéRogue Offline
+    </a>
+    <ul class="nav-links">
+      <li><a href="{{ '/features.html' | relative_url }}"{% if page.nav == "features" %} class="active"{% endif %}>Features</a></li>
+      <li><a href="{{ '/install.html' | relative_url }}"{% if page.nav == "install" %} class="active"{% endif %}>Install</a></li>
+      <li><a href="{{ '/altstore.html' | relative_url }}"{% if page.nav == "altstore" %} class="active"{% endif %}>AltStore</a></li>
+      <li><a href="{{ '/save.html' | relative_url }}"{% if page.nav == "save" %} class="active"{% endif %}>Save Data</a></li>
+      <li><a href="{{ '/contact.html' | relative_url }}"{% if page.nav == "contact" %} class="active"{% endif %}>Contact</a></li>
+    </ul>
+    <a href="https://github.com/PokeRogue-Offline/pokerogue-offline/releases/latest" class="nav-download">↓ Download</a>
+    <button class="nav-hamburger" id="hamburger" aria-label="Menu">
+      <span></span><span></span><span></span>
+    </button>
+  </nav>
+  <div class="nav-mobile" id="mobile-menu">
+    <a href="{{ '/features.html' | relative_url }}"{% if page.nav == "features" %} class="active"{% endif %} onclick="closeMenu()">Features</a>
+    <a href="{{ '/install.html' | relative_url }}"{% if page.nav == "install" %} class="active"{% endif %} onclick="closeMenu()">Install</a>
+    <a href="{{ '/altstore.html' | relative_url }}"{% if page.nav == "altstore" %} class="active"{% endif %} onclick="closeMenu()">AltStore</a>
+    <a href="{{ '/save.html' | relative_url }}"{% if page.nav == "save" %} class="active"{% endif %} onclick="closeMenu()">Save Data</a>
+    <a href="{{ '/contact.html' | relative_url }}"{% if page.nav == "contact" %} class="active"{% endif %} onclick="closeMenu()">Contact</a>
+    <a href="https://github.com/PokeRogue-Offline/pokerogue-offline/releases/latest">↓ Download</a>
+  </div>

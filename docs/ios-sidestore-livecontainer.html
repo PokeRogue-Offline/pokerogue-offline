@@ -1,8 +1,14 @@
-<?php
-$pageTitle = "iOS Install Guide — SideStore & LiveContainer | PokéRogue Offline";
-$activeNav = 'install';
-include __DIR__ . '/partials/head.php';
-?>
+---
+layout: default
+title: "iOS Install Guide — SideStore & LiveContainer | PokéRogue Offline"
+nav: "install"
+footer_links: false
+footer_extra: >-
+  This guide is adapted from <a href="https://fr0stb1rd.gitlab.io/posts/ios-26-unlimited-sideload-sidestore-livecontainer/" target="_blank"><em>Unlimited Sideload Infrastructure on iOS 26.2.1: SideStore and LiveContainer (Nightly)</em></a>
+  by <a href="https://twitter.com/fr0stb1rd" target="_blank">fr0stb1rd</a>, licensed under
+  <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a>.
+  Changes were made: rewritten for PokéRogue Offline, restructured into dedicated sections, and expanded Step 3 with SideStore certificate refresh and JIT-Less Mode Diagnose instructions.
+---
 
   <div class="page-header">
     <p class="page-eyebrow">iOS Installation Guide</p>
@@ -10,7 +16,7 @@ include __DIR__ . '/partials/head.php';
     <p class="page-subtitle">
       Unlimited sideloading on iOS — no jailbreak, no 3-app limit, no computer needed after first setup.
     </p>
-    <a href="/install-ios.php" class="back-link">← Back to Install Options</a>
+    <a href="{{ '/install-ios.html' | relative_url }}" class="back-link">← Back to Install Options</a>
   </div>
 
   <div class="divider"><span class="divider-icon">✦</span></div>
@@ -19,7 +25,7 @@ include __DIR__ . '/partials/head.php';
 
     <div class="callout warning">
       <span class="callout-icon">⚠️</span>
-      <span><strong>iOS sideloading is changing fast.</strong> In December 2026 Apple removed LocalDevVPN, the app this guide relied on. The WireGuard method below replaces it, but it is new and can be unreliable. Apps, menus and steps may change without notice. Last updated 27 December 2026. If something doesn't match what you see, <a href="/contact.php">let me know on Discord</a>.</span>
+      <span><strong>iOS sideloading is changing fast.</strong> In December 2026 Apple removed LocalDevVPN, the app this guide relied on. The WireGuard method below replaces it, but it is new and can be unreliable. Apps, menus and steps may change without notice. Last updated 27 December 2026. If something doesn't match what you see, <a href="{{ '/contact.html' | relative_url }}">let me know on Discord</a>.</span>
     </div>
 
     <div class="callout info">
@@ -200,7 +206,7 @@ include __DIR__ . '/partials/head.php';
           </div>
           <div class="callout info">
             <span class="callout-icon">ℹ️</span>
-            <span>The tunnel only connects your device to itself. Don't see these settings? Update SideStore to the latest Nightly, or <a href="/contact.php">ask on Discord</a>.</span>
+            <span>The tunnel only connects your device to itself. Don't see these settings? Update SideStore to the latest Nightly, or <a href="{{ '/contact.html' | relative_url }}">ask on Discord</a>.</span>
           </div>
         </div>
 
@@ -286,12 +292,3 @@ include __DIR__ . '/partials/head.php';
       event.currentTarget.classList.add('active');
     }
   </script>
-
-<?php
-$footerExtra = 'This guide is adapted from <a href="https://fr0stb1rd.gitlab.io/posts/ios-26-unlimited-sideload-sidestore-livecontainer/" target="_blank"><em>Unlimited Sideload Infrastructure on iOS 26.2.1: SideStore and LiveContainer (Nightly)</em></a>
-    by <a href="https://twitter.com/fr0stb1rd" target="_blank">fr0stb1rd</a>, licensed under
-    <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a>.
-    Changes were made: rewritten for PokéRogue Offline, restructured into dedicated sections, and expanded Step 3 with SideStore certificate refresh and JIT-Less Mode Diagnose instructions.';
-$footerLinks = false;
-include __DIR__ . '/partials/footer.php';
-?>

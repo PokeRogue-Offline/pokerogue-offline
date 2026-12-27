@@ -1,0 +1,4 @@
+# GitHub Pages builds this folder with Jekyll (seed branch, /docs).
+# repo.json and daily-seed.txt are copied through unchanged; shipped apps read them.
+url: "https://pokerogue-offline.github.io"
+baseurl: "/pokerogue-offline"

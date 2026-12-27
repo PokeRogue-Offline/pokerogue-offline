@@ -1,14 +1,14 @@
-<?php
-$pageTitle = "AltStore | PokéRogue Offline";
-$activeNav = 'altstore';
-include __DIR__ . '/partials/head.php';
-?>
+---
+layout: default
+title: "AltStore | PokéRogue Offline"
+nav: "altstore"
+---
 
   <div class="page-header">
     <p class="page-eyebrow">AltStore Compatible</p>
     <h1 class="page-title">Add to <span>AltStore</span></h1>
     <p class="page-subtitle">Get notified of updates automatically by adding the source repo to AltStore or SideStore.</p>
-    <a href="/index.php" class="back-link">← Back to Home</a>
+    <a href="{{ '/' | relative_url }}" class="back-link">← Back to Home</a>
   </div>
 
   <div class="divider"><span class="divider-icon">✦</span></div>
@@ -31,5 +31,3 @@ include __DIR__ . '/partials/head.php';
       </div>
     </div>
   </section>
-
-<?php include __DIR__ . '/partials/footer.php'; ?>

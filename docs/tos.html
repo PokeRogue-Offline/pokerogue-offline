@@ -1,8 +1,9 @@
-<?php
-$pageTitle = "Terms of Service | PokéRogue Offline";
-$activeNav = '';
-include __DIR__ . '/partials/head.php';
-?>
+---
+layout: default
+title: "Terms of Service | PokéRogue Offline"
+nav: ""
+footer_links: false
+---
 
   <div class="page-header">
     <p class="page-eyebrow">Legal</p>
@@ -10,7 +11,7 @@ include __DIR__ . '/partials/head.php';
     <p class="page-subtitle">
       Please read these Terms before using PokéRogue Offline. By downloading, installing, or using the app, you agree to be bound by them.
     </p>
-    <a href="/index.php" class="back-link">← Back to Home</a>
+    <a href="{{ '/' | relative_url }}" class="back-link">← Back to Home</a>
   </div>
 
   <div class="divider"><span class="divider-icon">✦</span></div>
@@ -178,8 +179,3 @@ include __DIR__ . '/partials/head.php';
     </div>
 
   </div><!-- /guide-body -->
-
-<?php
-$footerLinks = false;
-include __DIR__ . '/partials/footer.php';
-?>

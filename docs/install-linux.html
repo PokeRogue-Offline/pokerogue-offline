@@ -1,14 +1,14 @@
-<?php
-$pageTitle = "Linux Install | PokéRogue Offline";
-$activeNav = 'install';
-include __DIR__ . '/partials/head.php';
-?>
+---
+layout: default
+title: "Linux Install | PokéRogue Offline"
+nav: "install"
+---
 
   <div class="page-header">
     <p class="page-eyebrow">Getting Started</p>
     <h1 class="page-title">Install on <span>Linux</span></h1>
     <p class="page-subtitle">A fully self-contained AppImage — download, mark executable, run.</p>
-    <a href="/install.php" class="back-link">← Back to Install Options</a>
+    <a href="{{ '/install.html' | relative_url }}" class="back-link">← Back to Install Options</a>
   </div>
 
   <div class="divider"><span class="divider-icon">✦</span></div>
@@ -66,5 +66,3 @@ sudo apparmor_parser -r /etc/apparmor.d/pokerogue-offline</code>
       </div>
     </div>
   </section>
-
-<?php include __DIR__ . '/partials/footer.php'; ?>

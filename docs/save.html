@@ -1,14 +1,14 @@
-<?php
-$pageTitle = "Save Data | PokéRogue Offline";
-$activeNav = 'save';
-include __DIR__ . '/partials/head.php';
-?>
+---
+layout: default
+title: "Save Data | PokéRogue Offline"
+nav: "save"
+---
 
   <div class="page-header">
     <p class="page-eyebrow">Save Data</p>
     <h1 class="page-title">Import Your <span>Online Save</span></h1>
     <p class="page-subtitle">Already have progress on pokerogue.net? Bring it into the app.</p>
-    <a href="/index.php" class="back-link">← Back to Home</a>
+    <a href="{{ '/' | relative_url }}" class="back-link">← Back to Home</a>
   </div>
 
   <div class="divider"><span class="divider-icon">✦</span></div>
@@ -40,9 +40,7 @@ include __DIR__ . '/partials/head.php';
         <div class="step-row"><span class="step-n">3</span><span>Tap <strong>Backup Save</strong> to upload manually anytime, or <strong>Restore Backup</strong> to pull it down on another device</span></div>
       </div>
       <div class="card-note">
-        Only the app's own hidden app folder is used on either provider — see the <a href="/privacy.php">Privacy Policy</a> for exactly what's accessed and how to revoke it.
+        Only the app's own hidden app folder is used on either provider — see the <a href="{{ '/privacy.html' | relative_url }}">Privacy Policy</a> for exactly what's accessed and how to revoke it.
       </div>
     </div>
   </section>
-
-<?php include __DIR__ . '/partials/footer.php'; ?>

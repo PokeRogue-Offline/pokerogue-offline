@@ -1,14 +1,14 @@
-<?php
-$pageTitle = "Android Install | PokéRogue Offline";
-$activeNav = 'install';
-include __DIR__ . '/partials/head.php';
-?>
+---
+layout: default
+title: "Android Install | PokéRogue Offline"
+nav: "install"
+---
 
   <div class="page-header">
     <p class="page-eyebrow">Getting Started</p>
     <h1 class="page-title">Install on <span>Android</span></h1>
     <p class="page-subtitle">No sideloading tool needed — just download and install the APK directly.</p>
-    <a href="/install.php" class="back-link">← Back to Install Options</a>
+    <a href="{{ '/install.html' | relative_url }}" class="back-link">← Back to Install Options</a>
   </div>
 
   <div class="divider"><span class="divider-icon">✦</span></div>
@@ -39,5 +39,3 @@ include __DIR__ . '/partials/head.php';
       </div>
     </div>
   </section>
-
-<?php include __DIR__ . '/partials/footer.php'; ?>

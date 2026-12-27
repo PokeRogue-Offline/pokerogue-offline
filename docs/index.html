@@ -1,12 +1,12 @@
-<?php
-$pageTitle = "PokéRogue Offline — iOS, Android & Desktop";
-$activeNav = '';
-include __DIR__ . '/partials/head.php';
-?>
+---
+layout: default
+title: "PokéRogue Offline — iOS, Android & Desktop"
+nav: ""
+---
 
   <!-- HERO -->
   <div class="hero">
-    <img src="/appIcon.webp" alt="PokéRogue Offline" class="hero-emblem" />
+    <img src="{{ '/appIcon.webp' | relative_url }}" alt="PokéRogue Offline" class="hero-emblem" />
     <p class="hero-eyebrow">Unofficial Mobile Client</p>
     <h1 class="hero-title">PokéRogue <span>Offline</span></h1>
     <p class="hero-subtitle">Play Anywhere. No Internet Required.</p>
@@ -39,31 +39,31 @@ include __DIR__ . '/partials/head.php';
     </div>
 
     <div class="platform-grid">
-      <a href="/features.php" class="platform-card">
+      <a href="{{ '/features.html' | relative_url }}" class="platform-card">
         <span class="platform-card-icon">✨</span>
         <p class="platform-card-title">Features</p>
         <p class="platform-card-desc">Local saves, live daily seed, cloud backup, Gacha Calendar, and more.</p>
         <p class="platform-card-arrow">→ See what's included</p>
       </a>
-      <a href="/install.php" class="platform-card">
+      <a href="{{ '/install.html' | relative_url }}" class="platform-card">
         <span class="platform-card-icon">📲</span>
         <p class="platform-card-title">Install</p>
         <p class="platform-card-desc">Step-by-step setup for iOS, Android, Linux, Windows, and macOS.</p>
         <p class="platform-card-arrow">→ Pick your platform</p>
       </a>
-      <a href="/altstore.php" class="platform-card">
+      <a href="{{ '/altstore.html' | relative_url }}" class="platform-card">
         <span class="platform-card-icon">🔄</span>
         <p class="platform-card-title">AltStore</p>
         <p class="platform-card-desc">Add the source repo to get notified of new releases automatically.</p>
         <p class="platform-card-arrow">→ Add the source</p>
       </a>
-      <a href="/save.php" class="platform-card">
+      <a href="{{ '/save.html' | relative_url }}" class="platform-card">
         <span class="platform-card-icon">💾</span>
         <p class="platform-card-title">Save Data</p>
         <p class="platform-card-desc">Import your online progress, or back it up straight to Google Drive or Dropbox.</p>
         <p class="platform-card-arrow">→ Manage your save</p>
       </a>
-      <a href="/contact.php" class="platform-card">
+      <a href="{{ '/contact.html' | relative_url }}" class="platform-card">
         <span class="platform-card-icon">💬</span>
         <p class="platform-card-title">Contact</p>
         <p class="platform-card-desc">Questions, bugs, or feedback — find me on the PokéRogue Discord.</p>
@@ -71,5 +71,3 @@ include __DIR__ . '/partials/head.php';
       </a>
     </div>
   </section>
-
-<?php include __DIR__ . '/partials/footer.php'; ?>

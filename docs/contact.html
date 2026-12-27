@@ -1,21 +1,21 @@
-<?php
-$pageTitle = "Contact | PokéRogue Offline";
-$activeNav = 'contact';
-include __DIR__ . '/partials/head.php';
-?>
+---
+layout: default
+title: "Contact | PokéRogue Offline"
+nav: "contact"
+---
 
   <div class="page-header">
     <p class="page-eyebrow">Made by</p>
     <h1 class="page-title">Contact &amp; <span>Support</span></h1>
     <p class="page-subtitle">Questions, bugs, or feedback? Find me on the PokéRogue Discord.</p>
-    <a href="/index.php" class="back-link">← Back to Home</a>
+    <a href="{{ '/' | relative_url }}" class="back-link">← Back to Home</a>
   </div>
 
   <div class="divider"><span class="divider-icon">✦</span></div>
 
   <section>
     <div class="author-box">
-      <img src="/scooom.png" alt="Scooom avatar" class="author-avatar" />
+      <img src="{{ '/scooom.png' | relative_url }}" alt="Scooom avatar" class="author-avatar" />
       <div class="author-info">
         <p class="author-name">Scooom</p>
         <p class="author-handle">Discord: scooom</p>
@@ -30,5 +30,3 @@ include __DIR__ . '/partials/head.php';
       </div>
     </div>
   </section>
-
-<?php include __DIR__ . '/partials/footer.php'; ?>

@@ -1,14 +1,14 @@
-<?php
-$pageTitle = "iOS Install | PokéRogue Offline";
-$activeNav = 'install';
-include __DIR__ . '/partials/head.php';
-?>
+---
+layout: default
+title: "iOS Install | PokéRogue Offline"
+nav: "install"
+---
 
   <div class="page-header">
     <p class="page-eyebrow">Getting Started</p>
     <h1 class="page-title">Install on <span>iOS</span></h1>
     <p class="page-subtitle">Three ways to sideload PokéRogue Offline, from unlimited apps to a quick one-off signing.</p>
-    <a href="/install.php" class="back-link">← Back to Install Options</a>
+    <a href="{{ '/install.html' | relative_url }}" class="back-link">← Back to Install Options</a>
   </div>
 
   <div class="divider"><span class="divider-icon">✦</span></div>
@@ -47,7 +47,7 @@ include __DIR__ . '/partials/head.php';
         <p style="color: var(--text-dim); font-size:0.97rem; margin-bottom:1.5rem;">
           Requires a one-time computer setup with iLoader, then refreshes happen on the device, using the free WireGuard app. Full instructions on the dedicated guide page.
         </p>
-        <a href="/ios-sidestore-livecontainer.php" class="guide-link">→ Full Setup Guide</a>
+        <a href="{{ '/ios-sidestore-livecontainer.html' | relative_url }}" class="guide-link">→ Full Setup Guide</a>
       </div>
 
       <!-- SideStore only -->
@@ -90,5 +90,3 @@ include __DIR__ . '/partials/head.php';
 
     </div>
   </section>
-
-<?php include __DIR__ . '/partials/footer.php'; ?>
