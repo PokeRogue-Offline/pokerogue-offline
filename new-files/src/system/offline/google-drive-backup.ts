@@ -55,11 +55,13 @@
  */
 
 import type { BackupProvider, RemoteFingerprint, UploadOutcome } from "#system/offline/backup-provider";
-import { isCapacitor, isElectron } from "#system/offline/backup-provider";
+import { backupPayload, isCapacitor, isElectron, serializeBackup } from "#system/offline/backup-provider";
 
 const BACKUP_FILE_NAME = "pkroffline-save-backup.json";
 const DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files";
 const DRIVE_FILES_URL = "https://www.googleapis.com/drive/v3/files";
+// A little under Drive's 5 MB, which counts the multipart wrapping too.
+const MULTIPART_LIMIT = 4.5 * 1024 * 1024;
 
 interface UploadResult {
   id: string;
@@ -284,17 +286,42 @@ export class GoogleDriveProvider implements BackupProvider {
     }
 
     const parsed = await res.json();
-    const data: Record<string, string> = parsed?.data ?? {};
+    const data = backupPayload(parsed);
     const syncToken = typeof parsed?.syncToken === "string" ? parsed.syncToken : null;
 
     return { data, fingerprint: existing, syncToken };
+  }
+
+  /**
+   * Drive's multipart upload is limited to 5 MB. A long run history can pass
+   * that, so larger files go up in the two steps of a resumable upload.
+   */
+  private async uploadLarge(existingId: string | null, metadata: object, fileContent: string): Promise<Response> {
+    const params = new URLSearchParams({ uploadType: "resumable", fields: "id,headRevisionId,md5Checksum" });
+    const url = existingId
+      ? `${DRIVE_UPLOAD_URL}/${existingId}?${params.toString()}`
+      : `${DRIVE_UPLOAD_URL}?${params.toString()}`;
+    const session = await this.authorizedFetch(url, {
+      method: existingId ? "PATCH" : "POST",
+      headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "application/json" },
+      body: JSON.stringify(metadata),
+    });
+    const location = session.headers?.get("Location");
+    if (!session.ok || !location) {
+      throw new Error(`Drive upload could not start: ${session.status}`);
+    }
+    return this.authorizedFetch(location, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: fileContent,
+    });
   }
 
   /** Shared multipart upload body. */
   private async performUpload(existingId: string | null, payload: Record<string, string>): Promise<UploadResult> {
     const madeAt = new Date().toISOString();
     const syncToken = crypto.randomUUID();
-    const fileContent = JSON.stringify({ backedUpAt: madeAt, syncToken, data: payload });
+    const fileContent = serializeBackup(madeAt, syncToken, payload);
 
     const metadata = existingId ? { name: BACKUP_FILE_NAME } : { name: BACKUP_FILE_NAME, parents: ["appDataFolder"] };
 
@@ -313,13 +340,18 @@ export class GoogleDriveProvider implements BackupProvider {
       ? `${DRIVE_UPLOAD_URL}/${existingId}?${params.toString()}`
       : `${DRIVE_UPLOAD_URL}?${params.toString()}`;
 
-    const res = await this.authorizedFetch(url, {
-      method: existingId ? "PATCH" : "POST",
+    const sendMultipart = () =>
+      this.authorizedFetch(url, {
+        method: existingId ? "PATCH" : "POST",
       headers: {
         "Content-Type": `multipart/related; boundary=${boundary}`,
       },
       body: multipartBody,
-    });
+      });
+    const res =
+      new Blob([fileContent]).size > MULTIPART_LIMIT
+        ? await this.uploadLarge(existingId, metadata, fileContent)
+        : await sendMultipart();
 
     if (!res.ok) {
       throw new Error(`Drive upload failed: ${res.status} ${await res.text()}`);

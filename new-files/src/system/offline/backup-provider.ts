@@ -137,6 +137,29 @@ export interface RememberedFingerprint {
 /** Matches this module's own local-only sync bookkeeping keys (fingerprints, debounce timestamp, active provider, provider tokens) — never uploaded, never restored. */
 export const SYNC_STATE_KEY_PATTERN = /^pkrOfflineSync_/;
 
+/**
+ * The run history archive (see `run-archive.ts`) travels with the payload under
+ * this key. In the backup file it sits beside `data`, not inside it, so a client
+ * from before the archive existed restores the saves and ignores it instead of
+ * trying to fit it into localStorage.
+ */
+export const RUN_ARCHIVE_PAYLOAD_KEY = "pkrOfflineRunArchive";
+
+/** The backup file's contents, the same for every provider. */
+export function serializeBackup(backedUpAt: string, syncToken: string, payload: Record<string, string>): string {
+  const { [RUN_ARCHIVE_PAYLOAD_KEY]: runArchive, ...data } = payload;
+  return JSON.stringify({ backedUpAt, syncToken, data, ...(runArchive ? { runArchive } : {}) });
+}
+
+/** The payload held by a parsed backup file. */
+export function backupPayload(parsed: any): Record<string, string> {
+  const data: Record<string, string> = { ...(parsed?.data ?? {}) };
+  if (typeof parsed?.runArchive === "string") {
+    data[RUN_ARCHIVE_PAYLOAD_KEY] = parsed.runArchive;
+  }
+  return data;
+}
+
 /** Minimum time between auto-sync upload attempts, regardless of how often checkpoints fire. */
 export const AUTO_SYNC_MIN_INTERVAL_MS = 5 * 60 * 1000;
 

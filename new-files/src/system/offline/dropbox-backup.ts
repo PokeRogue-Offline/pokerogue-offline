@@ -48,7 +48,7 @@
  */
 
 import type { BackupProvider, RemoteFingerprint, UploadOutcome } from "#system/offline/backup-provider";
-import { isCapacitor, isElectron } from "#system/offline/backup-provider";
+import { backupPayload, isCapacitor, isElectron, serializeBackup } from "#system/offline/backup-provider";
 
 const DROPBOX_APP_KEY = "DROPBOX_APP_KEY_PLACEHOLDER"; // substituted at build time — same convention as GOOGLE_*_PLACEHOLDER
 const DROPBOX_API_URL = "https://api.dropboxapi.com/2";
@@ -359,7 +359,7 @@ export class DropboxProvider implements BackupProvider {
     }
 
     const parsed = await res.json();
-    const data: Record<string, string> = parsed?.data ?? {};
+    const data = backupPayload(parsed);
     const syncToken = typeof parsed?.syncToken === "string" ? parsed.syncToken : null;
 
     return { data, fingerprint: existing, syncToken };
@@ -380,7 +380,7 @@ export class DropboxProvider implements BackupProvider {
   ): Promise<UploadOutcome> {
     const madeAt = new Date().toISOString();
     const syncToken = crypto.randomUUID();
-    const fileContent = JSON.stringify({ backedUpAt: madeAt, syncToken, data: payload });
+    const fileContent = serializeBackup(madeAt, syncToken, payload);
 
     const mode = opts?.expectedFingerprint?.headRevisionId
       ? ({ ".tag": "update", update: opts.expectedFingerprint.headRevisionId } as const)

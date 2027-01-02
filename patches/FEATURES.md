@@ -52,6 +52,22 @@ To remove or audit this feature, check all of:
   with independent anchors; merged into one file since they're the same
   real feature (native save I/O quirks for mobile).
 
+## Enhanced Run History
+
+- `patches/all/node/run-history.js` plus `new-files/src/system/offline/{run-archive,run-context}.ts`
+  and `new-files/src/ui/run-history/`. Web code only, so it ships over OTA.
+- Every finished run is kept in IndexedDB (`pkrOfflineRunArchive`); the game's own
+  25-run history in localStorage is left as it was. Cloud backups carry the
+  archive compressed, in a separate `runArchive` field, and "Clear All Data" wipes it.
+- Settings > Offline > "Enhanced Run History" (default on) switches only the new
+  screens: 5 runs a page, favorites, search by Pokemon, and a run view.
+- Bug fixes that apply with it on or off: the run screen shows the abilities a
+  randomizer run really had, and challenges with options name the chosen one
+  (run screen and new save slot names).
+- The search box is marked `data-pkr-hold-scale`, which
+  `patches/mobile/node/canvas-scale-fix.js` uses to keep the game at full size
+  while the on-screen keyboard is open.
+
 ## Title-screen update notification
 
 Ordered chain, same file (`src/ui/handlers/title-ui-handler.ts`) for the

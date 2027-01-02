@@ -13,9 +13,15 @@
  */
 
 import type { BackupProvider, RememberedFingerprint } from "#system/offline/backup-provider";
-import { AUTO_SYNC_MIN_INTERVAL_MS, isSafeToAutoUpload, SYNC_STATE_KEY_PATTERN } from "#system/offline/backup-provider";
+import {
+  AUTO_SYNC_MIN_INTERVAL_MS,
+  isSafeToAutoUpload,
+  RUN_ARCHIVE_PAYLOAD_KEY,
+  SYNC_STATE_KEY_PATTERN,
+} from "#system/offline/backup-provider";
 import { DropboxProvider } from "#system/offline/dropbox-backup";
 import { GoogleDriveProvider } from "#system/offline/google-drive-backup";
+import { exportRunArchive, importRunArchive } from "#system/offline/run-archive";
 
 // Matches sessionData_<user>, sessionData1_<user> ... sessionData4_<user>.
 const SESSION_KEY_PATTERN = /^sessionData\d*_/;
@@ -281,6 +287,20 @@ function collectBackupPayload(): Record<string, string> {
   return payload;
 }
 
+/** {@link collectBackupPayload} plus the unlimited run history, which lives outside localStorage. */
+async function collectFullPayload(): Promise<Record<string, string>> {
+  const payload = collectBackupPayload();
+  try {
+    const runArchive = await exportRunArchive();
+    if (runArchive) {
+      payload[RUN_ARCHIVE_PAYLOAD_KEY] = runArchive;
+    }
+  } catch (err) {
+    console.warn("backup-manager: backing up without the run history", err);
+  }
+  return payload;
+}
+
 /**
  * Uploads (or overwrites) the backup on the active provider, unconditionally
  * — this is the forced, manual "Backup Save" path, and always wins
@@ -289,7 +309,7 @@ function collectBackupPayload(): Record<string, string> {
  */
 export async function backupSave(): Promise<void> {
   const provider = getActiveProvider();
-  const outcome = await provider.upload(collectBackupPayload());
+  const outcome = await provider.upload(await collectFullPayload());
   if (outcome.status !== "uploaded") {
     // backupSave() never passes expectedFingerprint, so every provider's
     // upload() is unconditional here — a "conflict" outcome would mean a
@@ -321,10 +341,16 @@ export async function restoreFromBackup(): Promise<void> {
   const { data, fingerprint, syncToken } = await provider.download();
 
   for (const [key, value] of Object.entries(data)) {
-    if (SYNC_STATE_KEY_PATTERN.test(key)) {
+    if (SYNC_STATE_KEY_PATTERN.test(key) || key === RUN_ARCHIVE_PAYLOAD_KEY) {
       continue;
     }
     localStorage.setItem(key, value);
+  }
+
+  const runArchive = data[RUN_ARCHIVE_PAYLOAD_KEY];
+  if (runArchive) {
+    // The saves are already back; a history that cannot be read does not undo that.
+    await importRunArchive(runArchive).catch(err => console.warn("backup-manager: run history not restored", err));
   }
 
   setFingerprint(provider.id, {
@@ -384,8 +410,8 @@ export async function autoSyncCheckpoint(): Promise<AutoSyncResult | null> {
     // to an optional property, so the `{ expectedFingerprint }` object is
     // only constructed when there's an actual remote fingerprint to attach.
     const outcome = remote
-      ? await provider.upload(collectBackupPayload(), { expectedFingerprint: remote })
-      : await provider.upload(collectBackupPayload());
+      ? await provider.upload(await collectFullPayload(), { expectedFingerprint: remote })
+      : await provider.upload(await collectFullPayload());
 
     if (outcome.status === "conflict") {
       // Only reachable for providers with real conditional-write support

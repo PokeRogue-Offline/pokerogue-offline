@@ -3,6 +3,7 @@ import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 import type { OfflineSettingsKey, SettingsUiItem } from "#types/settings";
 import * as backupManager from "#system/offline/backup-manager";
+import { clearRunArchive } from "#system/offline/run-archive";
 import { BaseSettingsUiHandler } from "#ui/base-settings-ui-handler";
 import { OFFLINE_TABS } from "#ui/offline-tabs";
 import { offlineBackupUiItems } from "#ui/settings-ui-items";
@@ -544,7 +545,10 @@ export class OfflineBackupUiHandler extends BaseSettingsUiHandler {
               ui.revertMode();
               this.showText("", { delay: 0 });
               localStorage.clear();
-              window.location.reload();
+              // The run history archive is kept outside localStorage.
+              clearRunArchive()
+                .catch(err => console.warn("pkr-offline: could not clear the run history", err))
+                .finally(() => window.location.reload());
             },
             noHandler: () => {
               ui.revertMode();

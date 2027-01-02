@@ -43,6 +43,8 @@ apply_patch "externalize-capacitor-imports.js" all
 apply_patch "gacha-calendar.js"               all
 apply_patch "community-menu.js"               all
 
+apply_patch "run-history.js"               all
+
 apply_patch "update-available-screen.js" all
 # Copies in #system/offline/mobile-updater.ts and #ui/mobile-update-overlay.ts
 # and wires their runtime-gated (Capacitor.isNativePlatform()) hooks into
