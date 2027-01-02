@@ -8,7 +8,7 @@ import { globalScene } from "#app/global-scene";
 import { PokemonType } from "#enums/pokemon-type";
 import { TextStyle } from "#enums/text-style";
 import { SettingKeyboard } from "#system/settings-keyboard";
-import { addTextObject } from "#ui/text";
+import { getTextStyleOptions } from "#ui/text";
 
 export const COLOR = {
   bg: 0x1b1f2e,
@@ -60,8 +60,9 @@ export function typeColor(type: PokemonType): number {
 type Parent = Phaser.GameObjects.Container;
 export type Align = "left" | "center" | "right";
 
-export function rect(
-  parent: Parent,
+/** Draws (or redraws) a box into an existing graphics object. */
+export function paint(
+  g: Phaser.GameObjects.Graphics,
   x: number,
   y: number,
   width: number,
@@ -71,7 +72,7 @@ export function rect(
   line?: number,
   alpha = 1,
 ): Phaser.GameObjects.Graphics {
-  const g = globalScene.add.graphics();
+  g.clear();
   g.fillStyle(color, alpha);
   const r = Math.min(radius, width / 2, height / 2);
   if (r > 0) {
@@ -83,11 +84,31 @@ export function rect(
     g.lineStyle(0.8, line, 1);
     g.strokeRoundedRect(x, y, width, height, r || 0.1);
   }
+  return g;
+}
+
+export function rect(
+  parent: Parent,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  color: number,
+  radius = 0,
+  line?: number,
+  alpha = 1,
+): Phaser.GameObjects.Graphics {
+  const g = paint(globalScene.add.graphics(), x, y, width, height, color, radius, line, alpha);
   parent.add(g);
   return g;
 }
 
-/** `size` is the text height in canvas units. */
+/**
+ * `size` is the text height in canvas units.
+ *
+ * Everything is passed in the style: each later call on a Phaser text redraws
+ * its image and uploads it again, which made these screens slow to respond.
+ */
 export function text(
   parent: Parent,
   x: number,
@@ -96,10 +117,16 @@ export function text(
   size = 9,
   color: string = TEXT.main,
   align: Align = "left",
+  extra?: Phaser.Types.GameObjects.Text.TextStyle,
 ): Phaser.GameObjects.Text {
-  const t = addTextObject(x, y + 0.5, content, TextStyle.WINDOW, { fontSize: `${Math.round(size * 6)}px` });
-  t.setColor(color);
-  t.setShadow(0, 0, undefined, 0, false, false);
+  const { scale, styleOptions } = getTextStyleOptions(TextStyle.WINDOW, { fontSize: `${Math.round(size * 6)}px` });
+  const style = {
+    ...styleOptions,
+    color,
+    lineSpacing: scale * 30,
+    ...extra,
+  } as Phaser.Types.GameObjects.Text.TextStyle;
+  const t = globalScene.add.text(x, y + 0.5, content, style).setScale(scale);
   t.setOrigin(align === "left" ? 0 : align === "center" ? 0.5 : 1, 0);
   parent.add(t);
   return t;
@@ -223,14 +250,23 @@ export function tabStrip(
   }
 }
 
-/** A small item icon in a rounded box, with its stack count. */
-export function itemBox(parent: Parent, x: number, y: number, frame: string, count: number, selected = false): void {
-  rect(parent, x, y, 19, 20.5, COLOR.raised, 4, selected ? COLOR.accent : undefined);
+/** A small item icon in a rounded box, with its stack count. Returns a way to move the selection outline. */
+export function itemBox(
+  parent: Parent,
+  x: number,
+  y: number,
+  frame: string,
+  count: number,
+  selected = false,
+): (selected: boolean) => void {
+  const box = rect(parent, x, y, 19, 20.5, COLOR.raised, 4, selected ? COLOR.accent : undefined);
   const icon = globalScene.add.sprite(x + 9.5, y + 10, "items", frame);
   icon.setScale(0.5);
   parent.add(icon);
   if (count > 1) {
-    const t = text(parent, x + 18, y + 12.5, String(count), 7, TEXT.main, "right");
-    t.setStroke("#10131d", 12);
+    text(parent, x + 18, y + 12.5, String(count), 7, TEXT.main, "right", { stroke: "#10131d", strokeThickness: 12 });
   }
+  return on => {
+    paint(box, x, y, 19, 20.5, COLOR.raised, 4, on ? COLOR.accent : undefined);
+  };
 }

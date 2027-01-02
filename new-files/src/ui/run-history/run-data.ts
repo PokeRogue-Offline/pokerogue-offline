@@ -15,6 +15,13 @@ export interface ViewedRun {
   summary: RunSummary;
   run: SessionSaveData;
   abilities?: ResolvedAbilities[] | undefined;
+  /** A save in progress, opened from Load Game: it has no result yet. */
+  preview?: boolean;
+}
+
+export function previewOfSave(run: SessionSaveData): ViewedRun {
+  const summary = { id: "", user: "", timestamp: run.timestamp, isVictory: false, isFavorite: false, species: [] };
+  return { summary, run, preview: true };
 }
 
 export function archiveUser(): string {

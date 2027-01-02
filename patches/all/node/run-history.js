@@ -184,6 +184,36 @@ edit(game("src", "phases", "title-phase.ts"), "RUN_ARCHIVE", [
   }
 }
 
+// ── Right on a save in Load Game ─────────────────────────────────────────────
+edit(game("src", "ui", "handlers", "save-slot-select-ui-handler.ts"), "previewOfSave", [
+  [
+    "save preview",
+    `            globalScene.ui.setOverlayMode(\n`
+      + `              UiMode.RUN_INFO,\n`
+      + `              this.sessionSlots[cursorPosition].saveData,\n`
+      + `              RunDisplayMode.SESSION_PREVIEW,\n`
+      + `            );\n`,
+    `            // pkr-offline: with Enhanced Run History on, a save opens on its team view.\n`
+      + `            if (settings.offline.enhancedRunHistory) {\n`
+      + `              globalScene.ui.setOverlayMode(\n`
+      + `                UiMode.RUN_VIEW,\n`
+      + `                previewOfSave(this.sessionSlots[cursorPosition].saveData),\n`
+      + `              );\n`
+      + `            } else {\n`
+      + `              globalScene.ui.setOverlayMode(\n`
+      + `                UiMode.RUN_INFO,\n`
+      + `                this.sessionSlots[cursorPosition].saveData,\n`
+      + `                RunDisplayMode.SESSION_PREVIEW,\n`
+      + `              );\n`
+      + `            }\n`,
+  ],
+  [
+    "import",
+    `import i18next from "i18next";\n`,
+    `import i18next from "i18next";\nimport { settings } from "#app/global-settings-manager";\nimport { previewOfSave } from "#ui/run-history/run-data";\n`,
+  ],
+]);
+
 // ── 5. The toggle ───────────────────────────────────────────────────────────
 
 edit(game("src", "@types", "settings.ts"), "enhancedRunHistory", [

@@ -20,6 +20,7 @@ import { PokemonType } from "#enums/pokemon-type";
 import { TextStyle } from "#enums/text-style";
 import { TrainerVariant } from "#enums/trainer-variant";
 import { UiMode } from "#enums/ui-mode";
+import type { Pokemon } from "#field/pokemon";
 import type { PersistentModifier } from "#modifiers/modifier";
 import { getLuckString, getLuckTextTint } from "#modifiers/modifier-type";
 import { getVariantTint } from "#sprites/variant";
@@ -57,6 +58,7 @@ import {
   hints,
   itemBox,
   type KeyName,
+  paint,
   pill,
   rect,
   TEXT,
@@ -70,6 +72,16 @@ enum Tab {
   TEAM,
   DETAILS,
   RUN,
+}
+
+/** A built screen, kept so that going back to it is only a matter of showing it. */
+interface Page {
+  root: Phaser.GameObjects.Container;
+  cardPaint: ((selected: boolean) => void)[];
+  railPaint: ((selected: boolean) => void)[];
+  itemPaint: Map<number, (selected: boolean) => void>;
+  buttonPaint: ((selected: boolean) => void)[];
+  tooltipLayer: Phaser.GameObjects.Container | null;
 }
 
 enum Art {
@@ -102,13 +114,27 @@ interface Member {
 
 export class RunViewUiHandler extends UiHandler {
   private container: Phaser.GameObjects.Container;
+  /** Holds every built screen; `content` is the one being built or shown. */
+  private pageLayer: Phaser.GameObjects.Container;
   private content: Phaser.GameObjects.Container;
+  private pages = new Map<string, Page>();
+  private warmup: ReturnType<typeof setTimeout> | undefined;
   private artContainer: Phaser.GameObjects.Container;
 
   private viewed: ViewedRun;
   private members: Member[] = [];
+  /** The party, built once per run: making a Pokemon is slow. */
+  private party: Pokemon[] = [];
+  /** Move the selection outline without rebuilding the screen. */
+  private cardPaint: ((selected: boolean) => void)[] = [];
+  private railPaint: ((selected: boolean) => void)[] = [];
+  private itemPaint: Page["itemPaint"] = new Map();
+  private buttonPaint: ((selected: boolean) => void)[] = [];
+  private tooltipLayer: Phaser.GameObjects.Container | null = null;
   private items: RunItems;
   private luck = 0;
+  /** The controller whose key icons are on screen. */
+  private drawnPad: string | undefined;
 
   private tab = Tab.TEAM;
   private member = 0;
@@ -123,9 +149,9 @@ export class RunViewUiHandler extends UiHandler {
     this.container = globalScene.add.container(0, -globalScene.scaledCanvas.height);
     this.container.setVisible(false);
     this.getUi().add(this.container);
-    this.content = globalScene.add.container(0, 0);
+    this.pageLayer = globalScene.add.container(0, 0);
     this.artContainer = globalScene.add.container(0, 0);
-    this.container.add([this.content, this.artContainer]);
+    this.container.add([this.pageLayer, this.artContainer]);
   }
 
   override show(args: any[]): boolean {
@@ -137,19 +163,22 @@ export class RunViewUiHandler extends UiHandler {
     this.gridCursor = -1;
     this.runButton = 0;
     this.art = Art.NONE;
+    this.dropPages();
     this.read();
     this.setListSearchVisible(false);
     this.getUi().bringToTop(this.container);
     this.container.setVisible(true);
     this.getUi().hideTooltip();
     this.draw();
+    this.buildAhead([Tab.DETAILS, Tab.RUN]);
     return true;
   }
 
   override clear(): void {
     super.clear();
-    this.content.removeAll(true);
+    this.dropPages();
     this.artContainer.removeAll(true);
+    this.releaseParty();
     this.container.setVisible(false);
     this.setListSearchVisible(true);
   }
@@ -162,9 +191,10 @@ export class RunViewUiHandler extends UiHandler {
   private read(): void {
     const { run } = this.viewed;
     const abilities = this.viewed.abilities ?? resolveAbilities(run);
+    this.releaseParty();
+    this.party = withRunContext(run, () => run.party.map(data => data.toPokemon()));
     this.members = withRunContext(run, () =>
-      run.party.map((data, i) => {
-        const pokemon = data.toPokemon();
+      this.party.map((pokemon, i) => {
         const doubleShiny = pokemon.isFusion() && pokemon.shiny && pokemon.fusionShiny;
         const shiny = pokemon.isShiny();
         const member: Member = {
@@ -183,21 +213,22 @@ export class RunViewUiHandler extends UiHandler {
           fusionTint: doubleShiny ? getVariantTint(pokemon.fusionVariant) : 0,
           fused: !!pokemon.fusionSpecies,
         };
-        pokemon.destroy();
         return member;
       }),
     );
     this.items = runItems(run);
     this.luck = Phaser.Math.Clamp(
-      run.party.reduce((total, data) => {
-        const pokemon = data.toPokemon();
-        const value = pokemon.getLuck();
-        pokemon.destroy();
-        return total + value;
-      }, 0),
+      this.party.reduce((total, pokemon) => total + pokemon.getLuck(), 0),
       0,
       14,
     );
+  }
+
+  private releaseParty(): void {
+    for (const pokemon of this.party) {
+      pokemon.destroy();
+    }
+    this.party = [];
   }
 
   // ── Input ────────────────────────────────────────────────────────────────
@@ -224,6 +255,11 @@ export class RunViewUiHandler extends UiHandler {
   }
 
   override processInput(button: Button): boolean {
+    // Cursor moves only repaint, so rebuild when the key icons belong to another controller.
+    if (globalScene.inputController?.getLastSourceType() !== this.drawnPad) {
+      this.dropPages();
+      this.draw();
+    }
     if (button === Button.CANCEL) {
       this.back();
       this.getUi().playSelect();
@@ -293,8 +329,9 @@ export class RunViewUiHandler extends UiHandler {
     if (next < 0 || next >= count) {
       return false;
     }
+    this.cardPaint[this.member]?.(false);
     this.member = next;
-    this.draw();
+    this.cardPaint[next]?.(true);
     return true;
   }
 
@@ -305,27 +342,50 @@ export class RunViewUiHandler extends UiHandler {
   private detailsInput(button: Button): boolean {
     const entries = this.members.length + 1;
     const total = this.gridItems.length;
-    if (this.gridCursor < 0) {
+    const before = this.gridCursor;
+    let cursor = before;
+    if (before < 0) {
       if (button === Button.UP || button === Button.DOWN) {
         this.member = (this.member + (button === Button.UP ? -1 : 1) + entries) % entries;
-      } else if ((button === Button.RIGHT || button === Button.ACTION) && total > 0) {
-        this.gridCursor = 0;
+        this.draw();
+        return true;
+      }
+      if ((button === Button.RIGHT || button === Button.ACTION) && total > 0) {
+        cursor = 0;
       } else {
         return false;
       }
     } else if (button === Button.LEFT) {
-      this.gridCursor = this.gridCursor % GRID_COLUMNS === 0 ? -1 : this.gridCursor - 1;
-    } else if (button === Button.RIGHT && this.gridCursor < total - 1) {
-      this.gridCursor++;
-    } else if (button === Button.UP && this.gridCursor >= GRID_COLUMNS) {
-      this.gridCursor -= GRID_COLUMNS;
-    } else if (button === Button.DOWN && this.gridCursor + GRID_COLUMNS - (this.gridCursor % GRID_COLUMNS) < total) {
-      this.gridCursor = Math.min(this.gridCursor + GRID_COLUMNS, total - 1);
+      cursor = before % GRID_COLUMNS === 0 ? -1 : before - 1;
+    } else if (button === Button.RIGHT && before < total - 1) {
+      cursor = before + 1;
+    } else if (button === Button.UP && before >= GRID_COLUMNS) {
+      cursor = before - GRID_COLUMNS;
+    } else if (button === Button.DOWN && before + GRID_COLUMNS - (before % GRID_COLUMNS) < total) {
+      cursor = Math.min(before + GRID_COLUMNS, total - 1);
     } else {
       return false;
     }
-    this.draw();
+    this.moveItemCursor(cursor);
     return true;
+  }
+
+  /** The first item shown: the grid scrolls by whole rows to keep the cursor in view. */
+  private firstItem(cursor: number): number {
+    return Math.max(0, Math.floor(Math.max(cursor, 0) / GRID_COLUMNS) - GRID_ROWS + 1) * GRID_COLUMNS;
+  }
+
+  private moveItemCursor(cursor: number): void {
+    const before = this.gridCursor;
+    this.gridCursor = cursor;
+    if (this.firstItem(before) !== this.firstItem(cursor)) {
+      this.draw();
+      return;
+    }
+    this.itemPaint.get(before)?.(false);
+    this.itemPaint.get(cursor)?.(true);
+    this.railPaint[this.member]?.(true);
+    this.drawItemTooltip();
   }
 
   private runInput(button: Button): boolean {
@@ -334,7 +394,7 @@ export class RunViewUiHandler extends UiHandler {
     }
     if (button === Button.LEFT || button === Button.RIGHT) {
       this.runButton = button === Button.LEFT ? 0 : 1;
-      this.draw();
+      this.buttonPaint.forEach((paintButton, i) => paintButton(i === this.runButton));
       return true;
     }
     if (button === Button.ACTION) {
@@ -347,7 +407,42 @@ export class RunViewUiHandler extends UiHandler {
   // ── Drawing ──────────────────────────────────────────────────────────────
 
   private draw(): void {
-    this.content.removeAll(true);
+    this.drawnPad = globalScene.inputController?.getLastSourceType();
+    const key = this.pageKey();
+    const page = this.pages.get(key) ?? this.buildPage(key);
+    for (const other of this.pages.values()) {
+      other.root.setVisible(other === page);
+    }
+    this.content = page.root;
+    this.cardPaint = page.cardPaint;
+    this.railPaint = page.railPaint;
+    this.itemPaint = page.itemPaint;
+    this.buttonPaint = page.buttonPaint;
+    this.tooltipLayer = page.tooltipLayer;
+    // A kept screen may show an older cursor position.
+    this.cardPaint.forEach((paintCard, i) => paintCard(i === this.member));
+    this.railPaint.forEach((paintEntry, i) => paintEntry(i === this.member));
+    this.itemPaint.forEach((paintItem, i) => paintItem(i === this.gridCursor));
+    this.buttonPaint.forEach((paintButton, i) => paintButton(i === this.runButton));
+    this.drawItemTooltip();
+  }
+
+  /** What makes one built screen differ from another; cursors are only repainted. */
+  private pageKey(): string {
+    if (this.tab === Tab.TEAM) {
+      return this.card ? `card:${this.member}` : "team";
+    }
+    return this.tab === Tab.DETAILS ? `details:${this.member}:${this.firstItem(this.gridCursor)}` : "run";
+  }
+
+  private buildPage(key: string): Page {
+    this.content = globalScene.add.container(0, 0);
+    this.pageLayer.add(this.content);
+    this.cardPaint = [];
+    this.railPaint = [];
+    this.itemPaint = new Map();
+    this.buttonPaint = [];
+    this.tooltipLayer = null;
     const { width, height } = globalScene.scaledCanvas;
     rect(this.content, 0, 0, width, height, COLOR.bg);
     tap(this.content, 0, 0, width, height, () => {}).input!.cursor = "default";
@@ -359,6 +454,41 @@ export class RunViewUiHandler extends UiHandler {
     } else {
       this.drawRun();
     }
+    const page: Page = {
+      root: this.content,
+      cardPaint: this.cardPaint,
+      railPaint: this.railPaint,
+      itemPaint: this.itemPaint,
+      buttonPaint: this.buttonPaint,
+      tooltipLayer: this.tooltipLayer,
+    };
+    this.pages.set(key, page);
+    return page;
+  }
+
+  /** Builds the other tabs while nothing is happening, one per turn, so the first switch is quick too. */
+  private buildAhead(tabs: Tab[]): void {
+    const [next, ...rest] = tabs;
+    if (next === undefined) {
+      return;
+    }
+    this.warmup = setTimeout(() => {
+      const shown = this.tab;
+      this.tab = next;
+      if (!this.pages.has(this.pageKey())) {
+        this.buildPage(this.pageKey()).root.setVisible(false);
+      }
+      this.tab = shown;
+      this.draw();
+      this.buildAhead(rest);
+    }, 120);
+  }
+
+  private dropPages(): void {
+    clearTimeout(this.warmup);
+    this.pages.clear();
+    this.pageLayer.removeAll(true);
+    this.tooltipLayer = null;
   }
 
   private drawHeader(): void {
@@ -369,9 +499,11 @@ export class RunViewUiHandler extends UiHandler {
     if (isNuzlocke(run)) {
       x += pill(this.content, x, 2.5, "NUZLOCKE", COLOR.nuzlocke);
     }
+    const wave = `${i18next.t("saveSlotSelectUiHandler:wave")} ${run.waveIndex}`;
     const result = summary.isVictory ? i18next.t("runHistory:victory") : "Defeat";
-    const status = `${result} · ${i18next.t("saveSlotSelectUiHandler:wave")} ${run.waveIndex}`;
-    const statusText = text(this.content, 163, 3, status, 8.5, summary.isVictory ? TEXT.victory : TEXT.defeat, "right");
+    const status = this.viewed.preview ? wave : `${result} · ${wave}`;
+    const color = this.viewed.preview ? TEXT.soft : summary.isVictory ? TEXT.victory : TEXT.defeat;
+    const statusText = text(this.content, 163, 3, status, 8.5, color, "right");
     fitText(statusText, Math.max(30, 161 - x));
     tabStrip(this.content, ["Team", "Details", "Run"], this.tab, true, i => this.setTab(i));
   }
@@ -435,12 +567,10 @@ export class RunViewUiHandler extends UiHandler {
 
   /** The Pokemon's battle sprite, as the Hall of Fame draws it, fitted into a square. */
   private drawSprite(index: number, x: number, bottom: number, size: number): void {
-    const data = this.viewed.run.party[index];
-    const pokemon = data.toPokemon();
+    const pokemon = this.party[index];
     const { shiny, formIndex, variant } = pokemon;
     const female = pokemon.gender === 1;
     const species = pokemon.getSpeciesForm();
-    pokemon.destroy();
 
     const holder = globalScene.add.container(x, bottom);
     this.content.add(holder);
@@ -465,11 +595,9 @@ export class RunViewUiHandler extends UiHandler {
   }
 
   private drawIcon(index: number, x: number, y: number, scale: number): void {
-    const pokemon = this.viewed.run.party[index].toPokemon();
-    const icon = globalScene.addPokemonIcon(pokemon, x, y, 0.5, 0);
+    const icon = globalScene.addPokemonIcon(this.party[index], x, y, 0.5, 0);
     icon.setScale(scale);
     this.content.add(icon);
-    pokemon.destroy();
   }
 
   private drawMove(
@@ -500,8 +628,12 @@ export class RunViewUiHandler extends UiHandler {
     this.members.forEach((member, i) => {
       const x = 3 + (i % 2) * 158.5;
       const y = top + Math.floor(i / 2) * (cardHeight + 0.8);
-      const selected = i === this.member;
-      rect(this.content, x, y, 155.5, cardHeight, COLOR.panel, 3, selected ? COLOR.accent : undefined);
+      const box = rect(this.content, x, y, 155.5, cardHeight, COLOR.panel, 3);
+      const paintCard = (on: boolean) => {
+        paint(box, x, y, 155.5, cardHeight, COLOR.panel, 3, on ? COLOR.accent : undefined);
+      };
+      paintCard(i === this.member);
+      this.cardPaint.push(paintCard);
       this.drawSprite(i, x + 19, y + movesY - 1, 28);
 
       const name = fitText(text(this.content, x + 39, y, member.name, 9.2), 60);
@@ -578,17 +710,13 @@ export class RunViewUiHandler extends UiHandler {
     const count = this.members.length + (withRunItems ? 1 : 0);
     for (let i = 0; i < count; i++) {
       const y = 19 + i * 21.3;
-      const selected = i === this.member;
-      rect(
-        this.content,
-        4,
-        y,
-        36,
-        20,
-        selected ? COLOR.raised : COLOR.panel,
-        5,
-        selected && this.gridCursor < 0 ? COLOR.accent : undefined,
-      );
+      const box = rect(this.content, 4, y, 36, 20, COLOR.panel, 5);
+      const paintEntry = (selected: boolean) => {
+        const color = selected ? COLOR.raised : COLOR.panel;
+        paint(box, 4, y, 36, 20, color, 5, selected && this.gridCursor < 0 ? COLOR.accent : undefined);
+      };
+      paintEntry(i === this.member);
+      this.railPaint.push(paintEntry);
       if (i < this.members.length) {
         this.drawIcon(i, 22, y - 1, 0.7);
       } else {
@@ -666,22 +794,17 @@ export class RunViewUiHandler extends UiHandler {
     const label = isRun ? "items" : "held items";
     text(this.content, 310, 24, `${items.length} ${label}`, 8.5, TEXT.muted, "right");
 
-    // The grid scrolls by whole rows to keep the cursor in view.
-    const firstRow = Math.max(0, Math.floor(Math.max(this.gridCursor, 0) / GRID_COLUMNS) - GRID_ROWS + 1);
-    const first = firstRow * GRID_COLUMNS;
-    const position = (index: number) => {
-      const slot = index - first;
-      return [49 + (slot % GRID_COLUMNS) * 20.2, 35 + Math.floor(slot / GRID_COLUMNS) * 21.7];
-    };
+    const first = this.firstItem(this.gridCursor);
     items.slice(first, first + GRID_COLUMNS * GRID_ROWS).forEach((item, i) => {
       const index = first + i;
-      const [x, y] = position(index);
-      itemBox(this.content, x, y, item.type.iconImage, item.stackCount, index === this.gridCursor);
+      const [x, y] = this.itemPosition(index);
+      this.itemPaint.set(
+        index,
+        itemBox(this.content, x, y, item.type.iconImage, item.stackCount, index === this.gridCursor),
+      );
       const select = () => {
         if (this.gridCursor !== index) {
-          this.gridCursor = index;
-          // Redraw after this input event has finished with the box under the pointer.
-          setTimeout(() => this.active && this.draw(), 0);
+          this.moveItemCursor(index);
         }
       };
       tap(this.content, x, y, 19, 20.5, select, select);
@@ -690,11 +813,8 @@ export class RunViewUiHandler extends UiHandler {
       text(this.content, 180, 90, "No items.", 9, TEXT.muted, "center");
     }
 
-    const chosen = items[this.gridCursor];
-    if (chosen) {
-      const [x, y] = position(this.gridCursor);
-      this.drawTooltip(chosen, x + 9.5, y);
-    }
+    this.tooltipLayer = globalScene.add.container(0, 0);
+    this.content.add(this.tooltipLayer);
 
     const keys: [KeyName[], string][] = [[["up", "down"], "Pokemon / Run items"]];
     if (items.length > 0) {
@@ -704,10 +824,24 @@ export class RunViewUiHandler extends UiHandler {
     hints(this.content, keys);
   }
 
+  private itemPosition(index: number): [number, number] {
+    const slot = index - this.firstItem(this.gridCursor);
+    return [49 + (slot % GRID_COLUMNS) * 20.2, 35 + Math.floor(slot / GRID_COLUMNS) * 21.7];
+  }
+
+  private drawItemTooltip(): void {
+    this.tooltipLayer?.removeAll(true);
+    const chosen = this.gridItems[this.gridCursor];
+    if (chosen) {
+      const [x, y] = this.itemPosition(this.gridCursor);
+      this.drawTooltip(chosen, x + 9.5, y);
+    }
+  }
+
   private drawTooltip(item: PersistentModifier, centerX: number, itemY: number): void {
     const width = 180;
     const box = globalScene.add.container(0, 0);
-    this.content.add(box);
+    this.tooltipLayer?.add(box);
     const description = addTextObject(7, 14, item.type.getDescription().replace(/\[[^\]]*\]/g, ""), TextStyle.WINDOW, {
       fontSize: "48px",
       wordWrap: { width: (width - 14) * 6 },
@@ -746,13 +880,22 @@ export class RunViewUiHandler extends UiHandler {
         ["Ending art", Art.ENDING],
       ].forEach(([label, art], i) => {
         const x = 11 + i * 72;
-        rect(this.content, x, 69, 68, 10.5, COLOR.raised, 5, this.runButton === i ? COLOR.accent : undefined);
+        const button = rect(this.content, x, 69, 68, 10.5, COLOR.raised, 5);
+        const paintButton = (on: boolean) => {
+          paint(button, x, 69, 68, 10.5, COLOR.raised, 5, on ? COLOR.accent : undefined);
+        };
+        paintButton(this.runButton === i);
+        this.buttonPaint.push(paintButton);
         text(this.content, x + 34, 69.8, label as string, 8, TEXT.main, "center");
         tap(this.content, x, 67, 68, 15, () => {
           this.runButton = i;
           this.showArt(art as Art);
         });
       });
+    } else if (this.viewed.preview) {
+      this.drawBox(4, 19, 154, 64, "Saved run");
+      text(this.content, 12, 33, `${i18next.t("saveSlotSelectUiHandler:wave")} ${run.waveIndex}`, 11);
+      this.members.forEach((_, i) => this.drawIcon(i, 21 + i * 24, 45, 0.65));
     } else {
       this.drawBox(
         4,
@@ -801,10 +944,10 @@ export class RunViewUiHandler extends UiHandler {
       icon.setScale(columns === 9 ? 0.48 : 0.6);
       this.content.add(icon);
       if (item.stackCount > 1) {
-        text(this.content, x + cell - 2, y + 11, `x${item.stackCount}`, 6.5, TEXT.main, "right").setStroke(
-          "#10131d",
-          12,
-        );
+        text(this.content, x + cell - 2, y + 11, `x${item.stackCount}`, 6.5, TEXT.main, "right", {
+          stroke: "#10131d",
+          strokeThickness: 12,
+        });
       }
     });
     if (items.length > shown) {
