@@ -17,6 +17,12 @@
  *   This approach is adapted from PodarSmarty's native Android client and sidesteps
  *   Phaser's scale manager entirely for the final display scaling.
  *
+ * Keyboard guard (Enhanced Run History search box only):
+ *   iOS shrinks visualViewport when the keyboard opens, which would shrink the
+ *   whole game to a third of its size. While the search input (marked with
+ *   data-pkr-hold-scale) is focused the current scale is kept; afterwards a
+ *   height left short by the keyboard is not trusted. No other input is affected.
+ *
  * Targets: pokerogue-src/dist/index.html
  */
 
@@ -51,6 +57,15 @@ const SCRIPT = `
     // CSS-transforms the #app container to always fit the WebView viewport,
     // regardless of Android inset behaviour or Phaser scale manager timing.
     (function () {
+      // Viewport size last seen while the run history search box was not in use.
+      var fullSize = null;
+      // Set once that box has had focus, until the viewport is whole again.
+      var keyboardUsed = false;
+
+      function holdsScale(el) {
+        return !!(el && el.hasAttribute && el.hasAttribute('data-pkr-hold-scale'));
+      }
+
       function fixScale() {
         var gameContainer = document.getElementById('app');
         if (!gameContainer) return;
@@ -60,6 +75,20 @@ const SCRIPT = `
         var vv = window.visualViewport;
         var webViewWidth  = vv ? vv.width  : document.documentElement.clientWidth;
         var webViewHeight = vv ? vv.height : document.documentElement.clientHeight;
+
+        if (holdsScale(document.activeElement)) {
+          keyboardUsed = true;
+          if (fullSize && Math.abs(fullSize.width - webViewWidth) < 1) return;
+          // Rotated with the keyboard open: the layout viewport ignores the keyboard.
+          webViewWidth  = document.documentElement.clientWidth;
+          webViewHeight = document.documentElement.clientHeight;
+        } else if (keyboardUsed && fullSize && Math.abs(fullSize.width - webViewWidth) < 1
+            && webViewHeight < fullSize.height) {
+          webViewHeight = fullSize.height;
+        } else {
+          keyboardUsed = false;
+          fullSize = { width: webViewWidth, height: webViewHeight };
+        }
 
         var gameWidth     = gameContainer.offsetWidth;
         var gameHeight    = gameContainer.offsetHeight;
@@ -81,6 +110,13 @@ const SCRIPT = `
       if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', fixScale);
       }
+      document.addEventListener('focusout', function (event) {
+        if (!holdsScale(event.target)) return;
+        setTimeout(function () {
+          window.scrollTo(0, 0);
+          fixScale();
+        }, 300);
+      });
       window.addEventListener('orientationchange', function () {
         // Small delay to let the viewport settle after rotation
         setTimeout(fixScale, 100);

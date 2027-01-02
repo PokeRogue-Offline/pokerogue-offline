@@ -116,6 +116,8 @@ const CODE_ENTRIES = [
   "service-worker.js",
   "favicon.ico",
   "robots.txt",
+  // Copied in by apply-post-build-patches.sh.
+  "THIRD_PARTY_NOTICES.txt",
   // Written by upstream's static-shell-plugin.ts, listing the current
   // build's hashed JS/CSS chunk filenames - index.html's inline bootstrap
   // script fetches this at runtime to find the current code bundle, so it

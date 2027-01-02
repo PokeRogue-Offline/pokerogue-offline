@@ -48,7 +48,7 @@
  */
 
 import type { BackupProvider, RemoteFingerprint, UploadOutcome } from "#system/offline/backup-provider";
-import { isCapacitor, isElectron } from "#system/offline/backup-provider";
+import { backupPayload, isCapacitor, isElectron, serializeBackup } from "#system/offline/backup-provider";
 
 const DROPBOX_APP_KEY = "DROPBOX_APP_KEY_PLACEHOLDER"; // substituted at build time — same convention as GOOGLE_*_PLACEHOLDER
 const DROPBOX_API_URL = "https://api.dropboxapi.com/2";
@@ -151,12 +151,8 @@ export class DropboxProvider implements BackupProvider {
 
   private async refreshFromElectron(): Promise<boolean> {
     try {
-      const hasStored = await window.pkrOffline!.hasStoredDropboxCredentials();
-      if (!hasStored) {
-        return false;
-      }
-      this.cachedAccessToken = await window.pkrOffline!.dropboxSignIn();
-      return true;
+      this.cachedAccessToken = await window.pkrOffline!.dropboxSilentSignIn();
+      return !!this.cachedAccessToken;
     } catch (err) {
       console.warn("Silent Dropbox session restore failed:", err);
       return false;
@@ -172,8 +168,12 @@ export class DropboxProvider implements BackupProvider {
       this.cachedAccessToken = await this.exchangeRefreshToken(refreshToken);
       return true;
     } catch (err) {
-      console.warn("Stored Dropbox credentials no longer work:", err);
-      localStorage.removeItem(DROPBOX_REFRESH_TOKEN_KEY);
+      console.warn("Silent Dropbox session restore failed:", err);
+      // Only forget the token when Dropbox says it is dead. Being offline at
+      // launch must not disconnect the account.
+      if (String(err).includes("invalid_grant")) {
+        localStorage.removeItem(DROPBOX_REFRESH_TOKEN_KEY);
+      }
       return false;
     }
   }
@@ -359,7 +359,7 @@ export class DropboxProvider implements BackupProvider {
     }
 
     const parsed = await res.json();
-    const data: Record<string, string> = parsed?.data ?? {};
+    const data = backupPayload(parsed);
     const syncToken = typeof parsed?.syncToken === "string" ? parsed.syncToken : null;
 
     return { data, fingerprint: existing, syncToken };
@@ -380,7 +380,7 @@ export class DropboxProvider implements BackupProvider {
   ): Promise<UploadOutcome> {
     const madeAt = new Date().toISOString();
     const syncToken = crypto.randomUUID();
-    const fileContent = JSON.stringify({ backedUpAt: madeAt, syncToken, data: payload });
+    const fileContent = serializeBackup(madeAt, syncToken, payload);
 
     const mode = opts?.expectedFingerprint?.headRevisionId
       ? ({ ".tag": "update", update: opts.expectedFingerprint.headRevisionId } as const)

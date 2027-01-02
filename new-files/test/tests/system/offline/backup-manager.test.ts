@@ -120,6 +120,65 @@ describe("System - Offline - backup-manager", () => {
     });
   });
 
+  describe("auto-sync result and startup sign-in", () => {
+    it("reports nothing when cloud backup isn't set up", async () => {
+      providerA.authenticated = false;
+      expect(await backupManager.autoSyncCheckpoint()).toBeNull();
+      expect(backupManager.getLastAutoSync()).toBeNull();
+    });
+
+    it("reports nothing inside the debounce window", async () => {
+      localStorage.setItem("pkrOfflineSync_lastAttempt", String(Date.now()));
+      expect(await backupManager.autoSyncCheckpoint()).toBeNull();
+    });
+
+    it("records a success", async () => {
+      expect(await backupManager.autoSyncCheckpoint()).toMatchObject({ ok: true, reason: null });
+      expect(backupManager.getLastAutoSync()).toMatchObject({ ok: true });
+    });
+
+    it("records why an unsafe upload was skipped", async () => {
+      providerA.remoteFingerprint = { id: "fake-file", headRevisionId: "rev-remote", md5Checksum: null };
+      expect(await backupManager.autoSyncCheckpoint()).toMatchObject({ ok: false, reason: "Skipped: cloud differs" });
+    });
+
+    it("reports a failure when a connected account can't sign in", async () => {
+      localStorage.setItem("pkrOfflineSync_connectedProvider", "provider-a");
+      providerA.authenticated = false;
+      expect(await backupManager.autoSyncCheckpoint()).toMatchObject({ ok: false, reason: "Failed: not signed in" });
+      expect(providerA.uploadCalls.length).toBe(0);
+    });
+
+    it("signs a connected account back in before uploading", async () => {
+      localStorage.setItem("pkrOfflineSync_connectedProvider", "provider-a");
+      providerA.authenticated = false;
+      providerA.tryRestoreSession = async () => {
+        providerA.authenticated = true;
+        return true;
+      };
+      expect(await backupManager.autoSyncCheckpoint()).toMatchObject({ ok: true });
+      expect(providerA.uploadCalls.length).toBe(1);
+    });
+
+    it("only signs in at startup if the account was connected", async () => {
+      let attempts = 0;
+      providerA.tryRestoreSession = async () => {
+        attempts++;
+        return true;
+      };
+      await backupManager.restoreSessionAtStartup();
+      expect(attempts).toBe(0);
+
+      await backupManager.authenticateActiveProvider();
+      await backupManager.restoreSessionAtStartup();
+      expect(attempts).toBe(1);
+
+      await backupManager.disconnectActiveProvider();
+      await backupManager.restoreSessionAtStartup();
+      expect(attempts).toBe(1);
+    });
+  });
+
   describe("autoSyncCheckpoint gating", () => {
     it("does nothing if the active provider isn't authenticated", async () => {
       providerA.authenticated = false;
@@ -191,7 +250,10 @@ describe("System - Offline - backup-manager", () => {
         throw new Error("network error");
       };
 
-      await expect(backupManager.autoSyncCheckpoint()).resolves.toBeUndefined();
+      await expect(backupManager.autoSyncCheckpoint()).resolves.toMatchObject({
+        ok: false,
+        reason: "Failed: upload error",
+      });
     });
   });
 

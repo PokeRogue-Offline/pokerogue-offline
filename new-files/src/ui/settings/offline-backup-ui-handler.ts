@@ -3,10 +3,27 @@ import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 import type { OfflineSettingsKey, SettingsUiItem } from "#types/settings";
 import * as backupManager from "#system/offline/backup-manager";
+import { clearRunArchive } from "#system/offline/run-archive";
 import { BaseSettingsUiHandler } from "#ui/base-settings-ui-handler";
 import { OFFLINE_TABS } from "#ui/offline-tabs";
 import { offlineBackupUiItems } from "#ui/settings-ui-items";
 import { getTextColor } from "#ui/text";
+
+function formatLastAutoSync(): string {
+  const result = backupManager.getLastAutoSync();
+  if (!result) {
+    return "—";
+  }
+  return (
+    result.reason
+    ?? new Date(result.at).toLocaleString(undefined, {
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    })
+  );
+}
 
 /**
  * Scooom's "Backup" screen — the landing sub-tab opened from the pause
@@ -29,6 +46,8 @@ import { getTextColor } from "#ui/text";
  *   - Last Backup Played (read-only, populates once connected — not
  *     itself "locked", just shows a placeholder until there's something
  *     to show)
+ *   - Last Auto-Sync (read-only: when the last automatic upload happened, or
+ *     why it didn't)
  *   - Clear All Data (always interactive — wiping local data has nothing
  *     to do with being connected)
  *
@@ -221,6 +240,7 @@ export class OfflineBackupUiHandler extends BaseSettingsUiHandler {
     this.setRowText("backupProvider", provider.displayName);
     this.setRowText("connectAccount", provider.isAuthenticated() ? "Connected" : "Not Connected");
     this.setRowText("backupSave", provider.displayName);
+    this.setRowText("lastAutoSync", formatLastAutoSync());
     this.applyLockedStyling();
   }
 
@@ -257,18 +277,14 @@ export class OfflineBackupUiHandler extends BaseSettingsUiHandler {
     const provider = backupManager.getActiveProvider();
     if (!provider.isAuthenticated()) {
       this.setRowText("connectAccount", "Checking connection…");
-      provider
-        .tryRestoreSession()
+      backupManager
+        .restoreActiveSession()
         .then(restored => {
           this.refreshDisplay();
           this.refreshLastBackupPlayed();
           if (restored) {
             this.offerRestorePromptIfNeeded();
           }
-        })
-        .catch(err => {
-          console.warn("Silent session restore failed:", err);
-          this.refreshDisplay();
         });
     }
 
@@ -529,7 +545,10 @@ export class OfflineBackupUiHandler extends BaseSettingsUiHandler {
               ui.revertMode();
               this.showText("", { delay: 0 });
               localStorage.clear();
-              window.location.reload();
+              // The run history archive is kept outside localStorage.
+              clearRunArchive()
+                .catch(err => console.warn("pkr-offline: could not clear the run history", err))
+                .finally(() => window.location.reload());
             },
             noHandler: () => {
               ui.revertMode();

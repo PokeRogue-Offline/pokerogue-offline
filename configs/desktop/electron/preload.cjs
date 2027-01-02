@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('pkrOffline', {
    * wasteful, and is how the connection now survives restarts.
    */
   googleSignIn: () => ipcRenderer.invoke('google-sign-in'),
+  /** Stored refresh token only - resolves null instead of opening a browser. */
+  googleSilentSignIn: () => ipcRenderer.invoke('google-silent-sign-in'),
 
   /** Fast, no-network check for "do we have a stored connection to try restoring". */
   hasStoredGoogleCredentials: () => ipcRenderer.invoke('google-has-stored-credentials'),
@@ -21,6 +23,7 @@ contextBridge.exposeInMainWorld('pkrOffline', {
 
   /** Dropbox equivalents of the three methods above — same "try stored, else interactive" shape. */
   dropboxSignIn: () => ipcRenderer.invoke('dropbox-sign-in'),
+  dropboxSilentSignIn: () => ipcRenderer.invoke('dropbox-silent-sign-in'),
   hasStoredDropboxCredentials: () => ipcRenderer.invoke('dropbox-has-stored-credentials'),
   dropboxSignOut: () => ipcRenderer.invoke('dropbox-sign-out'),
 

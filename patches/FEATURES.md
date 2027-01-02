@@ -31,7 +31,10 @@ To remove or audit this feature, check all of:
   `OfflineSettings` type/defaults/manager getter). Creates
   `src/system/offline/{backup-provider,backup-manager,google-drive-backup,dropbox-backup}.ts`.
 - `patches/all/node/auto-drive-sync.js` — automatic backup upload every 5
-  waves; imports `backup-manager.ts` from the patch above, must run after it.
+  waves; imports `backup-manager.ts` from the patch above, must run after it. Also
+  does the silent sign-in at startup (`main.ts`) and installs
+  `new-files/src/ui/containers/cloud-sync-badge.ts`, the cloud shown over the
+  save icon (Tabler icons, see `THIRD_PARTY_NOTICES.txt`).
 - `patches/all/node/externalize-capacitor-imports.js` — Vite build fix that
   exists solely because `google-drive-backup.ts`/`dropbox-backup.ts` (from
   `app-settings-menu.js`) break desktop builds by importing Capacitor-only
@@ -48,6 +51,22 @@ To remove or audit this feature, check all of:
   save/share flow for iOS + Android). Both edit `src/system/game-data.ts`
   with independent anchors; merged into one file since they're the same
   real feature (native save I/O quirks for mobile).
+
+## Enhanced Run History
+
+- `patches/all/node/run-history.js` plus `new-files/src/system/offline/{run-archive,run-context}.ts`
+  and `new-files/src/ui/run-history/`. Web code only, so it ships over OTA.
+- Every finished run is kept in IndexedDB (`pkrOfflineRunArchive`); the game's own
+  25-run history in localStorage is left as it was. Cloud backups carry the
+  archive compressed, in a separate `runArchive` field, and "Clear All Data" wipes it.
+- Settings > Offline > "Enhanced Run History" (default off) switches only the new
+  screens: 5 runs a page, favorites, search by Pokemon, and a run view.
+- Bug fixes that apply with it on or off: the run screen shows the abilities a
+  randomizer run really had, and challenges with options name the chosen one
+  (run screen and new save slot names).
+- The search box is marked `data-pkr-hold-scale`, which
+  `patches/mobile/node/canvas-scale-fix.js` uses to keep the game at full size
+  while the on-screen keyboard is open.
 
 ## Title-screen update notification
 

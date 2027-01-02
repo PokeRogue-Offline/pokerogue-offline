@@ -589,6 +589,23 @@ ipcMain.handle('google-sign-in', async () => {
   return interactiveSignIn();
 });
 
+// Used at app start and when a token expires: never opens a browser, and keeps
+// the stored token on failure so launching offline doesn't disconnect.
+async function silentSignIn(provider, refresh) {
+  const storedRefreshToken = loadRefreshToken(provider);
+  if (!storedRefreshToken) {
+    return null;
+  }
+  try {
+    return await refresh(storedRefreshToken);
+  } catch (err) {
+    console.warn(`Silent ${provider} sign-in failed:`, err.message);
+    return null;
+  }
+}
+
+ipcMain.handle('google-silent-sign-in', () => silentSignIn('google', refreshAccessToken));
+
 // Lets the renderer check "are we probably still connected" without a network
 // round-trip, e.g. to decide whether to attempt a silent reconnect on launch.
 ipcMain.handle('google-has-stored-credentials', () => {
@@ -679,6 +696,8 @@ ipcMain.handle('dropbox-sign-in', async () => {
 
   return interactiveDropboxSignIn();
 });
+
+ipcMain.handle('dropbox-silent-sign-in', () => silentSignIn('dropbox', refreshDropboxAccessToken));
 
 ipcMain.handle('dropbox-has-stored-credentials', () => {
   return loadRefreshToken('dropbox') !== null;
