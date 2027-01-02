@@ -760,6 +760,28 @@ if (battleSceneSrc.includes("touchOverlayOpacity")) {
   writeFile(BATTLE_SCENE_PATH, battleSceneSrc);
 }
 
+// 6f. src/main.ts  →  apply the saved Touch Button Opacity at startup. The
+// listener above only fires when the setting is changed.
+const OPACITY_MAIN_PATH = path.join("pokerogue-src", "src", "main.ts");
+let opacityMainSrc = readFile(OPACITY_MAIN_PATH);
+
+if (opacityMainSrc.includes("--touch-control-idle-opacity")) {
+  console.log("SKIP main.ts — saved touch opacity already applied at startup");
+} else {
+  const INIT_ANCHOR = "  await initSettingsManager();";
+  requireAnchor(opacityMainSrc, INIT_ANCHOR, "initSettingsManager() call in main.ts");
+  opacityMainSrc = opacityMainSrc.replace(
+    INIT_ANCHOR,
+    `${INIT_ANCHOR}\n` +
+      `  const { settings: savedSettings } = await import("#app/global-settings-manager");\n` +
+      `  document\n` +
+      `    .getElementById("touchControls")\n` +
+      `    ?.style.setProperty("--touch-control-idle-opacity", savedSettings.offline.touchOverlayOpacity.toString());`,
+  );
+
+  writeFile(OPACITY_MAIN_PATH, opacityMainSrc);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Sub-patch 8: src/ui/handlers/menu-ui-handler.ts  →  pause-menu entry point
 // ─────────────────────────────────────────────────────────────────────────────
