@@ -106,6 +106,13 @@ dropped and our behavior is layered on top of it:
   TODO). Mobile-only. Patches `src/asset-requests.ts`, shared with
   `fix-android-image-paths.js` (see "Shared files").
 
+## Screenshot button (mobile only)
+
+`patches/mobile/node/screenshot-button.js` adds the on-screen 📷 button and the
+"Screenshot Button" toggle (Offline > Preferences, default on) that hides it.
+The toggle's rows anchor on `app-settings-menu.js`'s output, so that patch must
+run first.
+
 ## Touch controls
 
 Two independent behaviors, not the same feature despite both being

@@ -32,11 +32,20 @@
  *        internally - no gating needed here).
  *
  *   3. main.ts
- *        Calls wireScreenshotButton() once at startup. Depends on
+ *        Calls wireScreenshotButton() once at startup, and applies the saved
+ *        visibility setting (sub-patch 4) once the settings have loaded. Depends on
  *        enable-touch-controls-quad-tap.js having already run (guaranteed by
  *        apply-patches.sh's fixed order: that "all"-platform patch runs
  *        before this mobile-only one) - this sub-patch's anchor is the exact
  *        import line that patch leaves behind.
+ *
+ *   4. The "Screenshot Button" setting (Offline > Preferences, default on)
+ *        Off hides the button, which also disables it. Edits @types/settings.ts,
+ *        default-settings.ts, settings-ui-items.ts and battle-scene.ts (live
+ *        apply); main.ts applies the saved value at startup.
+ *        Depends on app-settings-menu.js, which creates the "offline" settings
+ *        category these anchor on. Lives here rather than there so that the
+ *        row only exists on the builds that have the button.
  *
  * NOTE ON TESTING: anchors below were confirmed against a fresh clone of
  * pagefaultgames/pokerogue at the time this was written. In-app behavior
@@ -48,6 +57,10 @@
  *          pokerogue-src/src/touch-controls.ts
  *          pokerogue-src/src/main.ts
  *          pokerogue-src/src/system/offline/screenshot-saver.ts (new file)
+ *          pokerogue-src/src/@types/settings.ts
+ *          pokerogue-src/src/system/settings/default-settings.ts
+ *          pokerogue-src/src/ui/settings/settings-ui-items.ts
+ *          pokerogue-src/src/battle-scene.ts
  */
 
 const fs = require("fs");
@@ -140,6 +153,7 @@ if (touchControlsSrc.includes("wireScreenshotButton")) {
     `${IMPORT_ANCHOR}\nimport { captureAndSaveScreenshot } from "#system/offline/screenshot-saver";`,
   );
 
+
   // Same reusable anchor enable-touch-controls-quad-tap.js anchors on - each
   // patch that injects a new exported function here re-appends this exact
   // text at the end of its own injection, so it stays available for the
@@ -147,7 +161,15 @@ if (touchControlsSrc.includes("wireScreenshotButton")) {
   const ANCHOR = "export function isMobile(): boolean {";
   requireAnchor(touchControlsSrc, ANCHOR, "isMobile() function in touch-controls.ts");
 
-  const INJECTION = `/**
+  const INJECTION = `/** Shows or hides the screenshot button. A hidden button can't be tapped. */
+export function setScreenshotButtonVisible(visible: boolean): void {
+  const button = document.getElementById("apadScreenshot");
+  if (button) {
+    button.style.display = visible ? "" : "none";
+  }
+}
+
+/**
  * Wires the screenshot touch-control button's tap handler. Intended to be
  * called once at startup. The button only exists in the DOM on mobile
  * builds (see screenshot-button.js), and captureAndSaveScreenshot() itself
@@ -194,11 +216,86 @@ if (mainSrc.includes("wireScreenshotButton")) {
 
   mainSrc = mainSrc.replace(
     IMPORT_ANCHOR,
-    `import { enableTouchControlsOnQuadrupleTap, isMobile, preventDoubleTapZoom, wireScreenshotButton } from "#app/touch-controls";`,
+    `import { enableTouchControlsOnQuadrupleTap, isMobile, preventDoubleTapZoom, setScreenshotButtonVisible, wireScreenshotButton } from "#app/touch-controls";`,
   );
   mainSrc = mainSrc.replace(CALL_ANCHOR, `${CALL_ANCHOR}\nwireScreenshotButton();`);
 
+  // Apply the saved "Screenshot Button" setting. `settings` is only assigned
+  // once initSettingsManager() resolves, so this can't happen any earlier.
+  const INIT_ANCHOR = "  await initSettingsManager();";
+  requireAnchor(mainSrc, INIT_ANCHOR, "initSettingsManager() call in main.ts");
+  mainSrc = mainSrc.replace(
+    INIT_ANCHOR,
+    `${INIT_ANCHOR}\n` +
+      `  const { settings } = await import("#app/global-settings-manager");\n` +
+      `  setScreenshotButtonVisible(settings.offline.screenshotButton);`,
+  );
+
   writeFile(MAIN_PATH, mainSrc);
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Sub-patch 4: the "Screenshot Button" setting
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Inserts `injection` right before the first occurrence of `anchor`, unless `marker` is already in the file. */
+function injectBefore(filePath, marker, anchor, injection, label) {
+  const src = readFile(filePath);
+  if (src.includes(marker)) {
+    console.log(`SKIP ${path.basename(filePath)} — ${marker} already present`);
+    return;
+  }
+  requireAnchor(src, anchor, label);
+  writeFile(filePath, src.replace(anchor, () => `${injection}${anchor}`));
+}
+
+injectBefore(
+  path.join("pokerogue-src", "src", "@types", "settings.ts"),
+  "screenshotButton",
+  `  touchOverlayOpacity: number;\n`,
+  `  screenshotButton: boolean;\n`,
+  "OfflineSettings.touchOverlayOpacity in @types/settings.ts (after app-settings-menu.js)",
+);
+
+injectBefore(
+  path.join("pokerogue-src", "src", "system", "settings", "default-settings.ts"),
+  "screenshotButton",
+  `  touchOverlayOpacity: 0.8,`,
+  `  screenshotButton: true,\n`,
+  "defaultOfflineSettings.touchOverlayOpacity in default-settings.ts (after app-settings-menu.js)",
+);
+
+injectBefore(
+  path.join("pokerogue-src", "src", "ui", "settings", "settings-ui-items.ts"),
+  "screenshotButton",
+  `  {\n    // Kill-switch for prune-stale-pokemon-assets.js`,
+  `  {\n` +
+    `    // Mobile-only (screenshot-button.js). Off hides the on-screen camera button.\n` +
+    `    key: "screenshotButton",\n` +
+    `    label: "Screenshot Button",\n` +
+    `    options: useOnOffOptions(),\n` +
+    `    touchscreenOnly: true,\n` +
+    `  },\n`,
+  "Aggressive Memory Saving row in settings-ui-items.ts (after app-settings-menu.js)",
+);
+
+const BATTLE_SCENE_PATH = path.join("pokerogue-src", "src", "battle-scene.ts");
+injectBefore(
+  BATTLE_SCENE_PATH,
+  `key === "screenshotButton"`,
+  `      if (key === "touchOverlayOpacity" && typeof value === "number") {`,
+  `      if (key === "screenshotButton" && typeof value === "boolean") {\n` +
+    `        setScreenshotButtonVisible(value);\n` +
+    `        return;\n` +
+    `      }\n\n`,
+  "touchOverlayOpacity listener in battle-scene.ts (after app-settings-menu.js)",
+);
+injectBefore(
+  BATTLE_SCENE_PATH,
+  "import { setScreenshotButtonVisible }",
+  `import `,
+  `import { setScreenshotButtonVisible } from "#app/touch-controls";\n`,
+  "first import in battle-scene.ts",
+);
 
 console.log("screenshot-button applied successfully.");
