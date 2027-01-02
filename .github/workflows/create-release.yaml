@@ -64,6 +64,7 @@ jobs:
       contents: write
       attestations: write
       id-token: write
+      checks: read # read job annotations to spot "no runner available"
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repo
@@ -78,6 +79,28 @@ jobs:
         id: build
         run: echo "number=$(( ${{ github.run_number }} + 100 ))" >> $GITHUB_OUTPUT
 
+      # Every platform clones PokeRogue itself, and a re-run can happen well
+      # after the first attempt, so resolve the commit once and pass it down.
+      - name: Resolve PokeRogue commit
+        id: pokerogue
+        env:
+          BRANCH: ${{ inputs.branch || 'main' }}
+        run: |
+          URL=https://github.com/pagefaultgames/pokerogue.git
+          # Branch first, then tag (the ^{} form is an annotated tag's commit).
+          REFS=$(git ls-remote "$URL" "refs/heads/$BRANCH" "refs/tags/$BRANCH" "refs/tags/$BRANCH^{}")
+          SHA=$(echo "$REFS" | awk -v b="$BRANCH" '
+            $2 == "refs/heads/" b       { head = $1 }
+            $2 == "refs/tags/" b        { tag = $1 }
+            $2 == "refs/tags/" b "^{}"  { peeled = $1 }
+            END { print head ? head : (peeled ? peeled : tag) }')
+          if [ -z "$SHA" ]; then
+            echo "ERROR: no branch or tag '$BRANCH' in pagefaultgames/pokerogue"
+            exit 1
+          fi
+          echo "sha=$SHA" >> $GITHUB_OUTPUT
+          echo "Building PokeRogue $BRANCH at $SHA"
+
       - name: Trigger iOS build
         id: trigger_ios
         env:
@@ -88,6 +111,7 @@ jobs:
             -f build_number=${{ steps.build.outputs.number }} \
             -f dev=${{ inputs.dev }} \
             -f branch=${{ inputs.branch || 'main' }} \
+            -f pokerogue_sha=${{ steps.pokerogue.outputs.sha }} \
             -f version_override=${{ inputs.version_override }}
           echo "triggered_after=$TS" >> $GITHUB_OUTPUT
 
@@ -101,6 +125,7 @@ jobs:
             -f build_number=${{ steps.build.outputs.number }} \
             -f dev=${{ inputs.dev }} \
             -f branch=${{ inputs.branch || 'main' }} \
+            -f pokerogue_sha=${{ steps.pokerogue.outputs.sha }} \
             -f version_override=${{ inputs.version_override }}
           echo "triggered_after=$TS" >> $GITHUB_OUTPUT
 
@@ -114,6 +139,7 @@ jobs:
             -f build_number=${{ steps.build.outputs.number }} \
             -f dev=${{ inputs.dev }} \
             -f branch=${{ inputs.branch || 'main' }} \
+            -f pokerogue_sha=${{ steps.pokerogue.outputs.sha }} \
             -f version_override=${{ inputs.version_override }}
           echo "triggered_after=$TS" >> $GITHUB_OUTPUT
 
@@ -127,6 +153,7 @@ jobs:
             -f build_number=${{ steps.build.outputs.number }} \
             -f dev=${{ inputs.dev }} \
             -f branch=${{ inputs.branch || 'main' }} \
+            -f pokerogue_sha=${{ steps.pokerogue.outputs.sha }} \
             -f version_override=${{ inputs.version_override }}
           echo "triggered_after=$TS" >> $GITHUB_OUTPUT
 
@@ -140,6 +167,7 @@ jobs:
             -f build_number=${{ steps.build.outputs.number }} \
             -f dev=${{ inputs.dev }} \
             -f branch=${{ inputs.branch || 'main' }} \
+            -f pokerogue_sha=${{ steps.pokerogue.outputs.sha }} \
             -f version_override=${{ inputs.version_override }}
           echo "triggered_after=$TS" >> $GITHUB_OUTPUT
 
@@ -208,8 +236,12 @@ jobs:
 
       # -----------------------------------------------------------------------
       # Poll until all runs reach a terminal state.
-      # Timeout after 90 minutes (iOS builds on macos-latest can be slow).
-      # If one build fails, the other is cancelled immediately.
+      # Timeout after 150 minutes (iOS builds on macos-latest can be slow, and
+      # each attempt that never gets a runner costs about 15 minutes).
+      # If one build fails, the others are cancelled immediately - except when
+      # it failed only because GitHub had no runner for it. Then just its
+      # failed jobs are re-run (same run, same build number), up to
+      # MAX_RETRIES times per platform.
       # -----------------------------------------------------------------------
       - name: Wait for builds to complete
         env:
@@ -224,92 +256,109 @@ jobs:
         run: |
           set -e
 
-          TIMEOUT=5400  # 90 minutes
+          TIMEOUT=9000  # 150 minutes
           POLL=30
-          ELAPSED=0
+          MAX_RETRIES=2
+          NO_RUNNER_MSG="The job was not acquired by Runner of type hosted"
 
-          cancel_run() {
-            local run_id="$1"
-            local label="$2"
-            local status="$3"
-            if [ "$status" != "completed" ]; then
-              echo "Cancelling $label run $run_id..."
-              gh api --method POST "repos/$REPO/actions/runs/$run_id/cancel" || true
-            fi
+          LABELS=(iOS Android AppImage Windows macOS)
+          declare -A RUN_ID=(
+            [iOS]=$IOS_RUN_ID [Android]=$ANDROID_RUN_ID [AppImage]=$APPIMAGE_RUN_ID
+            [Windows]=$WINDOWS_RUN_ID [macOS]=$MACOS_RUN_ID
+          )
+          declare -A STATUS CONCLUSION ATTEMPT RETRIES
+          for label in "${LABELS[@]}"; do
+            STATUS[$label]=queued
+            ATTEMPT[$label]=1
+            RETRIES[$label]=0
+          done
+
+          cancel_others() {
+            local except="$1" label
+            for label in "${LABELS[@]}"; do
+              if [ "$label" != "$except" ] && [ "${STATUS[$label]}" != "completed" ]; then
+                echo "Cancelling $label run ${RUN_ID[$label]}..."
+                gh api --method POST "repos/$REPO/actions/runs/${RUN_ID[$label]}/cancel" || true
+              fi
+            done
           }
 
+          # True only if every unsuccessful job in this attempt never started:
+          # no runner, no steps, and GitHub's "not acquired" annotation. A job
+          # that ran any code is never retried.
+          only_missing_runners() {
+            local run_id="$1" attempt="$2" jobs id runner steps messages
+            jobs=$(gh api "repos/$REPO/actions/runs/$run_id/attempts/$attempt/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")
+                    | "\(.id)|\(.runner_name // "")|\(.steps // [] | length)"') || return 1
+            [ -n "$jobs" ] || return 1
+            while IFS='|' read -r id runner steps; do
+              [ -z "$runner" ] && [ "$steps" = "0" ] || return 1
+              messages=$(gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message') || return 1
+              grep -qF "$NO_RUNNER_MSG" <<< "$messages" || return 1
+            done <<< "$jobs"
+          }
+
+          rerun_failed_jobs() {
+            local run_id="$1" i
+            for i in 1 2 3; do
+              gh api --method POST "repos/$REPO/actions/runs/$run_id/rerun-failed-jobs" && return 0
+              sleep 10
+            done
+            return 1
+          }
+
+          SECONDS=0
           while true; do
-            IOS_STATUS=$(gh api "repos/$REPO/actions/runs/$IOS_RUN_ID" --jq '.status')
-            IOS_CONCLUSION=$(gh api "repos/$REPO/actions/runs/$IOS_RUN_ID" --jq '.conclusion')
-            ANDROID_STATUS=$(gh api "repos/$REPO/actions/runs/$ANDROID_RUN_ID" --jq '.status')
-            ANDROID_CONCLUSION=$(gh api "repos/$REPO/actions/runs/$ANDROID_RUN_ID" --jq '.conclusion')
-            APPIMAGE_STATUS=$(gh api "repos/$REPO/actions/runs/$APPIMAGE_RUN_ID" --jq '.status')
-            APPIMAGE_CONCLUSION=$(gh api "repos/$REPO/actions/runs/$APPIMAGE_RUN_ID" --jq '.conclusion')
+            for label in "${LABELS[@]}"; do
+              [ "${STATUS[$label]}" = "completed" ] && continue
+              state=$(gh api "repos/$REPO/actions/runs/${RUN_ID[$label]}" \
+                --jq '"\(.status) \(.conclusion) \(.run_attempt)"')
+              read -r status conclusion attempt <<< "$state"
+              # Right after a re-run request the API can still report the
+              # previous attempt; ignore it until the new one shows up.
+              if [ "$attempt" -lt "${ATTEMPT[$label]}" ]; then
+                status=queued
+                conclusion=null
+              fi
+              STATUS[$label]=$status
+              CONCLUSION[$label]=$conclusion
+            done
 
-            WINDOWS_STATUS=$(gh api "repos/$REPO/actions/runs/$WINDOWS_RUN_ID" --jq '.status')
-            WINDOWS_CONCLUSION=$(gh api "repos/$REPO/actions/runs/$WINDOWS_RUN_ID" --jq '.conclusion')
-            MACOS_STATUS=$(gh api "repos/$REPO/actions/runs/$MACOS_RUN_ID" --jq '.status')
-            MACOS_CONCLUSION=$(gh api "repos/$REPO/actions/runs/$MACOS_RUN_ID" --jq '.conclusion')
+            line=""
+            for label in "${LABELS[@]}"; do
+              line+="$label: ${STATUS[$label]} / ${CONCLUSION[$label]} | "
+            done
+            echo "$line(${SECONDS}s elapsed)"
 
-            echo -e "iOS: $IOS_STATUS / $IOS_CONCLUSION | Android: $ANDROID_STATUS / $ANDROID_CONCLUSION | AppImage: $APPIMAGE_STATUS / $APPIMAGE_CONCLUSION | Windows: $WINDOWS_STATUS / $WINDOWS_CONCLUSION | macOS: $MACOS_STATUS / $MACOS_CONCLUSION | (${ELAPSED}s elapsed)"
-
-            # If one has failed, cancel the others and exit immediately
-            if [ "$IOS_STATUS" = "completed" ] && [ "$IOS_CONCLUSION" != "success" ]; then
-              cancel_run "$ANDROID_RUN_ID" "Android" "$ANDROID_STATUS"
-              cancel_run "$WINDOWS_RUN_ID" "Windows" "$WINDOWS_STATUS"
-              cancel_run "$APPIMAGE_RUN_ID" "AppImage" "$APPIMAGE_STATUS"
-              cancel_run "$MACOS_RUN_ID" "macOS" "$MACOS_STATUS"
-              echo "ERROR: iOS build ended with: $IOS_CONCLUSION"
+            done_count=0
+            for label in "${LABELS[@]}"; do
+              [ "${STATUS[$label]}" = "completed" ] || continue
+              if [ "${CONCLUSION[$label]}" = "success" ]; then
+                done_count=$((done_count + 1))
+                continue
+              fi
+              if [ "${RETRIES[$label]}" -lt "$MAX_RETRIES" ] \
+                && only_missing_runners "${RUN_ID[$label]}" "${ATTEMPT[$label]}" \
+                && rerun_failed_jobs "${RUN_ID[$label]}"; then
+                RETRIES[$label]=$((RETRIES[$label] + 1))
+                ATTEMPT[$label]=$((ATTEMPT[$label] + 1))
+                STATUS[$label]=queued
+                echo "::warning::$label got no runner. Re-running its failed jobs (retry ${RETRIES[$label]}/$MAX_RETRIES)."
+                continue
+              fi
+              cancel_others "$label"
+              echo "ERROR: $label build ended with: ${CONCLUSION[$label]}"
               exit 1
-            fi
-            if [ "$ANDROID_STATUS" = "completed" ] && [ "$ANDROID_CONCLUSION" != "success" ]; then
-              cancel_run "$IOS_RUN_ID" "iOS" "$IOS_STATUS"
-              cancel_run "$APPIMAGE_RUN_ID" "AppImage" "$APPIMAGE_STATUS"
-              cancel_run "$WINDOWS_RUN_ID" "Windows" "$WINDOWS_STATUS"
-              cancel_run "$MACOS_RUN_ID" "macOS" "$MACOS_STATUS"
-              echo "ERROR: Android build ended with: $ANDROID_CONCLUSION"
-              exit 1
-            fi
-            
-            if [ "$APPIMAGE_STATUS" = "completed" ] && [ "$APPIMAGE_CONCLUSION" != "success" ]; then
-              cancel_run "$IOS_RUN_ID" "iOS" "$IOS_STATUS"
-              cancel_run "$ANDROID_RUN_ID" "Android" "$ANDROID_STATUS"
-              cancel_run "$WINDOWS_RUN_ID" "Windows" "$WINDOWS_STATUS"
-              cancel_run "$MACOS_RUN_ID" "macOS" "$MACOS_STATUS"
-              echo "ERROR: AppImage build ended with: $APPIMAGE_CONCLUSION"
-              exit 1
-            fi
+            done
 
-            if [ "$WINDOWS_STATUS" = "completed" ] && [ "$WINDOWS_CONCLUSION" != "success" ]; then
-              cancel_run "$IOS_RUN_ID" "iOS" "$IOS_STATUS"
-              cancel_run "$ANDROID_RUN_ID" "Android" "$ANDROID_STATUS"
-              cancel_run "$APPIMAGE_RUN_ID" "AppImage" "$APPIMAGE_STATUS"
-              cancel_run "$MACOS_RUN_ID" "macOS" "$MACOS_STATUS"
-              echo "ERROR: Windows build ended with: $WINDOWS_CONCLUSION"
-              exit 1
-            fi
-
-            if [ "$MACOS_STATUS" = "completed" ] && [ "$MACOS_CONCLUSION" != "success" ]; then
-              cancel_run "$IOS_RUN_ID" "iOS" "$IOS_STATUS"
-              cancel_run "$ANDROID_RUN_ID" "Android" "$ANDROID_STATUS"
-              cancel_run "$APPIMAGE_RUN_ID" "AppImage" "$APPIMAGE_STATUS"
-              cancel_run "$WINDOWS_RUN_ID" "Windows" "$WINDOWS_STATUS"
-              echo "ERROR: macOS build ended with: $MACOS_CONCLUSION"
-              exit 1
-            fi
-
-            if [ "$IOS_STATUS" = "completed" ] && [ "$ANDROID_STATUS" = "completed" ] && [ "$APPIMAGE_STATUS" = "completed" ] && [ "$WINDOWS_STATUS" = "completed" ] && [ "$MACOS_STATUS" = "completed" ]; then
+            if [ "$done_count" -eq "${#LABELS[@]}" ]; then
               echo "All builds succeeded."
               break
             fi
 
-            ELAPSED=$((ELAPSED + POLL))
-            if [ $ELAPSED -ge $TIMEOUT ]; then
-              cancel_run "$IOS_RUN_ID" "iOS" "$IOS_STATUS"
-              cancel_run "$ANDROID_RUN_ID" "Android" "$ANDROID_STATUS"
-              cancel_run "$APPIMAGE_RUN_ID" "AppImage" "$APPIMAGE_STATUS"
-              cancel_run "$WINDOWS_RUN_ID" "Windows" "$WINDOWS_STATUS"
-              cancel_run "$MACOS_RUN_ID" "macOS" "$MACOS_STATUS"
+            if [ "$SECONDS" -ge "$TIMEOUT" ]; then
+              cancel_others ""
               echo "ERROR: Timed out waiting for builds to complete."
               exit 1
             fi
@@ -721,7 +770,7 @@ jobs:
   # Split into its own job (rather than a tail step of `release`) so the
   # `seed-branch-write` concurrency group below only queues this short git
   # operation behind fetch-seed.yaml's own push to the same branch, instead
-  # of blocking the daily seed fetch behind this job's up-to-90-minute build
+  # of blocking the daily seed fetch behind this job's up-to-150-minute build
   # wait.
   # -----------------------------------------------------------------------
   update-altstore:

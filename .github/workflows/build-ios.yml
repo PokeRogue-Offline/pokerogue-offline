@@ -17,6 +17,10 @@ on:
         required: false
         type: string
         default: 'main'
+      pokerogue_sha:
+        description: 'Exact PokeRogue commit to build (set by Create Release). Leave blank to use the tip of branch.'
+        required: false
+        type: string
       version_override:
         description: 'Override the app version baked into this build (e.g. 1.12.0.0). Lets the installed app report an older version than pagefaultgames/pokerogue currently declares, for testing the update-checker against real existing releases. Leave blank to use whatever upstream currently has.'
         required: false
@@ -46,7 +50,10 @@ jobs:
         run: npm install -g pnpm
 
       - name: Clone PokeRogue fork
-        run: git clone --recurse-submodules --depth 1 --branch ${{ inputs.branch || 'main' }} https://github.com/pagefaultgames/pokerogue.git pokerogue-src
+        uses: ./.github/actions/clone-pokerogue
+        with:
+          branch: ${{ inputs.branch || 'main' }}
+          sha: ${{ inputs.pokerogue_sha }}
 
       - name: Get PokeRogue version
         id: pokerogue_version

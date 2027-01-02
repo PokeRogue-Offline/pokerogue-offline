@@ -46,7 +46,7 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_ID: ${{ steps.locate.outputs.run_id }}
         run: |
-          for i in $(seq 1 180); do  # up to 90 min
+          for i in $(seq 1 330); do  # up to 165 min: Create Release's own build wait is 150
             STATUS=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq '.status')
             if [ "$STATUS" = "completed" ]; then
               CONCLUSION=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq '.conclusion')

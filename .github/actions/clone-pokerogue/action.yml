@@ -1,0 +1,33 @@
+name: Clone PokeRogue
+description: >-
+  Clones pagefaultgames/pokerogue into pokerogue-src. Used by all 5 build
+  workflows. Create Release passes one commit SHA to all of them, so a build
+  that is re-run later still compiles the same game code as the others.
+inputs:
+  branch:
+    description: 'Branch or tag to clone when no sha is given'
+    required: false
+    default: 'main'
+  sha:
+    description: 'Exact commit to check out. Leave blank to use the tip of branch.'
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BRANCH: ${{ inputs.branch || 'main' }}
+        SHA: ${{ inputs.sha }}
+      run: |
+        URL=https://github.com/pagefaultgames/pokerogue.git
+        if [ -z "$SHA" ]; then
+          git clone --recurse-submodules --depth 1 --branch "$BRANCH" "$URL" pokerogue-src
+        else
+          git init -q pokerogue-src
+          git -C pokerogue-src remote add origin "$URL"
+          git -C pokerogue-src fetch --depth 1 origin "$SHA"
+          git -C pokerogue-src checkout -q --detach FETCH_HEAD
+          git -C pokerogue-src submodule update --init --recursive --depth 1
+        fi
+        echo "PokeRogue commit: $(git -C pokerogue-src rev-parse HEAD)"
