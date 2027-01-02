@@ -59,7 +59,7 @@ To remove or audit this feature, check all of:
 - Every finished run is kept in IndexedDB (`pkrOfflineRunArchive`); the game's own
   25-run history in localStorage is left as it was. Cloud backups carry the
   archive compressed, in a separate `runArchive` field, and "Clear All Data" wipes it.
-- Settings > Offline > "Enhanced Run History" (default on) switches only the new
+- Settings > Offline > "Enhanced Run History" (default off) switches only the new
   screens: 5 runs a page, favorites, search by Pokemon, and a run view.
 - Bug fixes that apply with it on or off: the run screen shows the abilities a
   randomizer run really had, and challenges with options name the chosen one

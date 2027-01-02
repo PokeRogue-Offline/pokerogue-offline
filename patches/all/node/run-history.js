@@ -197,7 +197,7 @@ edit(game("src", "system", "settings", "default-settings.ts"), "enhancedRunHisto
   [
     "defaultOfflineSettings",
     `const defaultOfflineSettings: OfflineSettings = {\n`,
-    `const defaultOfflineSettings: OfflineSettings = {\n  enhancedRunHistory: true,\n`,
+    `const defaultOfflineSettings: OfflineSettings = {\n  enhancedRunHistory: false,\n`,
   ],
 ]);
 edit(game("src", "ui", "settings", "settings-ui-items.ts"), "enhancedRunHistory", [
