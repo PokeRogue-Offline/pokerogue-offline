@@ -50,7 +50,7 @@ describe("System - Offline - update-check-api", () => {
       expect(result[0].changelog).toBe("build 210");
     });
 
-    it("returns only versions strictly newer than installed, ascending", async () => {
+    it("returns newer versions and newer builds of the installed version, ascending", async () => {
       mockReleases([
         { tag_name: "v1.12.0.9-226", body: "" },
         { tag_name: "v1.12.0.4-198", body: "" },
@@ -60,7 +60,7 @@ describe("System - Offline - update-check-api", () => {
 
       const result = await checkForUpdates("1.12.0.4", 0);
 
-      expect(result.map(r => r.version)).toEqual(["1.12.0.5", "1.12.0.6", "1.12.0.9"]);
+      expect(result.map(r => r.version)).toEqual(["1.12.0.4", "1.12.0.5", "1.12.0.6", "1.12.0.9"]);
     });
 
     it("ignores draft releases and malformed tags", async () => {
