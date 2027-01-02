@@ -429,6 +429,7 @@ if (typesSrc.includes("OfflineSettings")) {
       `  restoreBackup: number;\n` +
       `  includeCurrentRun: boolean;\n` +
       `  lastBackupPlayed: number;\n` +
+      `  lastAutoSync: number;\n` +
       `  clearAllData: number;\n` +
       `  forceDailySeed: number;\n` +
       `  dailySeedValue: number;\n` +
@@ -508,6 +509,7 @@ if (defaultsSrc.includes("defaultOfflineSettings")) {
       `  restoreBackup: 0,\n` +
       `  includeCurrentRun: false,\n` +
       `  lastBackupPlayed: 0,\n` +
+      `  lastAutoSync: 0,\n` +
       `  clearAllData: 0,\n` +
       `  forceDailySeed: 0,\n` +
       `  dailySeedValue: 0,\n` +
@@ -638,6 +640,11 @@ if (uiItemsSrc.includes("offlineBackupUiItems")) {
       `  {\n` +
       `    key: "lastBackupPlayed",\n` +
       `    label: "Last Backup Played",\n` +
+      `    options: [{ value: 0, label: "—" }],\n` +
+      `  },\n` +
+      `  {\n` +
+      `    key: "lastAutoSync",\n` +
+      `    label: "Last Auto-Sync",\n` +
       `    options: [{ value: 0, label: "—" }],\n` +
       `  },\n` +
       `  {\n` +

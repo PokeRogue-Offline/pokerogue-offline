@@ -11,6 +11,12 @@ PLATFORM="${1:-all}"
 
 source "$(dirname "$0")/patch-lib.sh"
 
+# ── All platforms ─────────────────────────────────────────────────────────────
+
+# License texts for third-party material we ship (e.g. the Tabler cloud icons).
+# Bundled in the app package; there is deliberately no in-game screen for it.
+cp "$SCRIPT_DIR/../THIRD_PARTY_NOTICES.txt" "$TARGET_DIR/dist/THIRD_PARTY_NOTICES.txt"
+
 # ── Mobile (iOS + Android) ────────────────────────────────────────────────────
 if [[ "$PLATFORM" == "mobile" || "$PLATFORM" == "android" ]]; then
 

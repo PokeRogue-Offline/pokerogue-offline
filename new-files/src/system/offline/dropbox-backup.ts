@@ -151,12 +151,8 @@ export class DropboxProvider implements BackupProvider {
 
   private async refreshFromElectron(): Promise<boolean> {
     try {
-      const hasStored = await window.pkrOffline!.hasStoredDropboxCredentials();
-      if (!hasStored) {
-        return false;
-      }
-      this.cachedAccessToken = await window.pkrOffline!.dropboxSignIn();
-      return true;
+      this.cachedAccessToken = await window.pkrOffline!.dropboxSilentSignIn();
+      return !!this.cachedAccessToken;
     } catch (err) {
       console.warn("Silent Dropbox session restore failed:", err);
       return false;
@@ -172,8 +168,12 @@ export class DropboxProvider implements BackupProvider {
       this.cachedAccessToken = await this.exchangeRefreshToken(refreshToken);
       return true;
     } catch (err) {
-      console.warn("Stored Dropbox credentials no longer work:", err);
-      localStorage.removeItem(DROPBOX_REFRESH_TOKEN_KEY);
+      console.warn("Silent Dropbox session restore failed:", err);
+      // Only forget the token when Dropbox says it is dead. Being offline at
+      // launch must not disconnect the account.
+      if (String(err).includes("invalid_grant")) {
+        localStorage.removeItem(DROPBOX_REFRESH_TOKEN_KEY);
+      }
       return false;
     }
   }

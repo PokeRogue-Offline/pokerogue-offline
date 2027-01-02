@@ -31,7 +31,10 @@ To remove or audit this feature, check all of:
   `OfflineSettings` type/defaults/manager getter). Creates
   `src/system/offline/{backup-provider,backup-manager,google-drive-backup,dropbox-backup}.ts`.
 - `patches/all/node/auto-drive-sync.js` — automatic backup upload every 5
-  waves; imports `backup-manager.ts` from the patch above, must run after it.
+  waves; imports `backup-manager.ts` from the patch above, must run after it. Also
+  does the silent sign-in at startup (`main.ts`) and installs
+  `new-files/src/ui/containers/cloud-sync-badge.ts`, the cloud shown over the
+  save icon (Tabler icons, see `THIRD_PARTY_NOTICES.txt`).
 - `patches/all/node/externalize-capacitor-imports.js` — Vite build fix that
   exists solely because `google-drive-backup.ts`/`dropbox-backup.ts` (from
   `app-settings-menu.js`) break desktop builds by importing Capacitor-only

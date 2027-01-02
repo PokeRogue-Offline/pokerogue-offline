@@ -23,6 +23,16 @@ const SESSION_KEY_PATTERN = /^sessionData\d*_/;
 const ACTIVE_PROVIDER_KEY = "pkrOfflineSync_activeProvider";
 const LAST_ATTEMPT_KEY = "pkrOfflineSync_lastAttempt";
 const RESTORE_PROMPT_OFFERED_KEY = "pkrOfflineSync_restorePromptOffered";
+const CONNECTED_PROVIDER_KEY = "pkrOfflineSync_connectedProvider";
+const LAST_RESULT_KEY = "pkrOfflineSync_lastAutoSync";
+
+/** Outcome of the most recent auto-sync that was actually due. */
+export interface AutoSyncResult {
+  at: number;
+  ok: boolean;
+  /** Text for the "Last Auto-Sync" row when the upload didn't happen; null on success. */
+  reason: string | null;
+}
 
 /** First provider ever shipped — kept as the default for existing users, and the one whose fingerprint key stays unsuffixed (no migration). */
 const DEFAULT_PROVIDER_ID = "google-drive";
@@ -97,6 +107,8 @@ async function forgetProvider(provider: BackupProvider): Promise<void> {
 export async function disconnectActiveProvider(): Promise<void> {
   await forgetProvider(getActiveProvider());
   localStorage.removeItem(RESTORE_PROMPT_OFFERED_KEY);
+  localStorage.removeItem(CONNECTED_PROVIDER_KEY);
+  localStorage.removeItem(LAST_RESULT_KEY);
 }
 
 /**
@@ -111,6 +123,70 @@ export async function authenticateActiveProvider(): Promise<void> {
   await active.authenticate();
   await Promise.all(providers.filter(p => p.id !== active.id).map(p => forgetProvider(p)));
   localStorage.removeItem(RESTORE_PROMPT_OFFERED_KEY);
+  localStorage.removeItem(LAST_RESULT_KEY);
+  localStorage.setItem(CONNECTED_PROVIDER_KEY, active.id);
+}
+
+/**
+ * Whether the player has connected the active provider on this device, whether
+ * or not this session has signed in yet. Connections made before this was
+ * recorded are recognised by the bookkeeping they left behind.
+ */
+export function isCloudBackupConfigured(): boolean {
+  const connected = localStorage.getItem(CONNECTED_PROVIDER_KEY);
+  if (connected !== null) {
+    return connected === getActiveProvider().id;
+  }
+  return hasOfferedRestorePrompt() || getFingerprint(getActiveProvider().id) !== null;
+}
+
+let pendingRestore: Promise<boolean> | null = null;
+
+/** Silently signs the active provider back in. Never prompts; concurrent callers share one attempt. */
+export function restoreActiveSession(): Promise<boolean> {
+  if (pendingRestore) {
+    return pendingRestore;
+  }
+  const provider = getActiveProvider();
+  pendingRestore = provider
+    .tryRestoreSession()
+    .then(restored => {
+      if (restored) {
+        localStorage.setItem(CONNECTED_PROVIDER_KEY, provider.id);
+      }
+      return restored;
+    })
+    .catch(err => {
+      console.warn("pkr-offline: silent session restore failed:", err);
+      return false;
+    })
+    .finally(() => {
+      pendingRestore = null;
+    });
+  return pendingRestore;
+}
+
+/** Called once from main.ts, so auto-sync works without opening the Backup screen. */
+export async function restoreSessionAtStartup(): Promise<void> {
+  if (isCloudBackupConfigured()) {
+    await restoreActiveSession();
+  }
+}
+
+export function getLastAutoSync(): AutoSyncResult | null {
+  try {
+    const raw = localStorage.getItem(LAST_RESULT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (err) {
+    console.error("backup-manager: failed to read last auto-sync result", err);
+    return null;
+  }
+}
+
+function recordAutoSync(reason: string | null): AutoSyncResult {
+  const result: AutoSyncResult = { at: Date.now(), ok: reason === null, reason };
+  localStorage.setItem(LAST_RESULT_KEY, JSON.stringify(result));
+  return result;
 }
 
 /**
@@ -262,40 +338,46 @@ export async function restoreFromBackup(): Promise<void> {
 /**
  * Called by the patched wave-advance hook (patches/all/node/auto-drive-sync.js)
  * every 5 waves — the same cadence the online game itself checkpoints on.
- * Uploads only if: the active provider is authenticated, the minimum
- * debounce interval has elapsed since the last attempt, there's something
- * dirty to upload, AND the anti-overwrite safety check passes. Never throws
- * — any failure is logged and swallowed, so a network hiccup can never
- * interrupt gameplay. Always fire-and-forget from the caller's perspective
- * (`void autoSyncCheckpoint()`).
+ * Uploads only if: the active provider is signed in (a silent sign-in is tried
+ * first if the player has connected it), the minimum debounce interval has
+ * elapsed since the last attempt, AND the anti-overwrite safety check passes.
+ *
+ * Resolves to null when no upload was due (not set up, or inside the debounce
+ * window), otherwise to what happened. Never throws — a network hiccup can
+ * never interrupt gameplay.
  */
-export async function autoSyncCheckpoint(): Promise<void> {
+export async function autoSyncCheckpoint(): Promise<AutoSyncResult | null> {
   isDirty = true;
 
   const provider = getActiveProvider();
 
-  if (!provider.isAuthenticated()) {
-    return;
+  if (!provider.isAuthenticated() && !isCloudBackupConfigured()) {
+    return null;
   }
   if (Date.now() - getLastAutoSyncAttempt() < AUTO_SYNC_MIN_INTERVAL_MS) {
-    return;
+    return null;
   }
   if (!isDirty) {
-    return;
+    return null;
   }
 
   try {
+    // Covers a startup sign-in that failed (e.g. offline at launch) and a
+    // session that expired and couldn't be renewed at the time.
+    if (!provider.isAuthenticated() && !(await restoreActiveSession())) {
+      return recordAutoSync("Failed: not signed in");
+    }
+
     const remote = await provider.getRemoteFingerprint();
     const remembered = getFingerprint(provider.id);
 
     if (!isSafeToAutoUpload(remembered, remote)) {
       // A remote write exists that this device doesn't know about — skip
-      // silently rather than clobber it. Still record the attempt so a busy
-      // stretch of checkpoints doesn't retry the (cheap, but not free)
-      // metadata lookup every single wave; the next checkpoint after the
-      // debounce window will re-check.
+      // rather than clobber it. Still record the attempt so a busy stretch of
+      // checkpoints doesn't retry the (cheap, but not free) metadata lookup
+      // every single wave.
       setLastAutoSyncAttempt(Date.now());
-      return;
+      return recordAutoSync("Skipped: cloud differs");
     }
 
     // `exactOptionalPropertyTypes` forbids explicitly assigning `undefined`
@@ -307,13 +389,10 @@ export async function autoSyncCheckpoint(): Promise<void> {
 
     if (outcome.status === "conflict") {
       // Only reachable for providers with real conditional-write support
-      // (Dropbox): the metadata pre-check above passed, but a concurrent
-      // write landed in the narrow window between that check and this
-      // upload. The provider's atomic conditional write caught it where the
-      // pre-check alone couldn't — treat exactly like the safety check
-      // having failed.
+      // (Dropbox): a concurrent write landed between the pre-check and this
+      // upload — treat exactly like the safety check having failed.
       setLastAutoSyncAttempt(Date.now());
-      return;
+      return recordAutoSync("Skipped: cloud differs");
     }
 
     setFingerprint(provider.id, {
@@ -323,8 +402,10 @@ export async function autoSyncCheckpoint(): Promise<void> {
     });
     setLastAutoSyncAttempt(Date.now());
     isDirty = false;
+    return recordAutoSync(null);
   } catch (err) {
     console.warn("pkr-offline: auto-sync checkpoint failed, will retry at the next checkpoint:", err);
+    return recordAutoSync(provider.isAuthenticated() ? "Failed: upload error" : "Failed: not signed in");
   }
 }
 

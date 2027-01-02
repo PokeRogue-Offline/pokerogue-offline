@@ -50,9 +50,13 @@ declare global {
     // google-drive-backup.ts / dropbox-backup.ts.
     pkrOffline?: {
       googleSignIn: () => Promise<string>;
+      /** Renews from the stored refresh token only; null if it can't. Never opens a browser. */
+      googleSilentSignIn: () => Promise<string | null>;
       hasStoredGoogleCredentials: () => Promise<boolean>;
       googleSignOut: () => Promise<boolean>;
       dropboxSignIn: () => Promise<string>;
+      /** Renews from the stored refresh token only; null if it can't. Never opens a browser. */
+      dropboxSilentSignIn: () => Promise<string | null>;
       hasStoredDropboxCredentials: () => Promise<boolean>;
       dropboxSignOut: () => Promise<boolean>;
       // Self-updater (configs/desktop/electron/updater.cjs) — see

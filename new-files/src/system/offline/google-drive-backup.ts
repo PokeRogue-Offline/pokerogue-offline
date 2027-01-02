@@ -138,12 +138,8 @@ export class GoogleDriveProvider implements BackupProvider {
 
     if (isElectron()) {
       try {
-        const hasStored = await window.pkrOffline!.hasStoredGoogleCredentials();
-        if (!hasStored) {
-          return false;
-        }
-        this.cachedAccessToken = await window.pkrOffline!.googleSignIn();
-        return true;
+        this.cachedAccessToken = await window.pkrOffline!.googleSilentSignIn();
+        return !!this.cachedAccessToken;
       } catch (err) {
         console.warn("Silent Google session restore failed:", err);
         return false;
@@ -247,16 +243,13 @@ export class GoogleDriveProvider implements BackupProvider {
 
   /** Find the existing backup file inside appDataFolder, if one exists, along with its revision fingerprint. */
   private async findExistingBackupFile(): Promise<RemoteFingerprint | null> {
-    const accessToken = this.requireToken();
     const params = new URLSearchParams({
       spaces: "appDataFolder",
       q: `name = '${BACKUP_FILE_NAME}'`,
       fields: "files(id, modifiedTime, headRevisionId, md5Checksum)",
     });
 
-    const res = await fetch(`${DRIVE_FILES_URL}?${params.toString()}`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const res = await this.authorizedFetch(`${DRIVE_FILES_URL}?${params.toString()}`);
 
     if (!res.ok) {
       throw new Error(`Drive file lookup failed: ${res.status}`);
@@ -279,15 +272,12 @@ export class GoogleDriveProvider implements BackupProvider {
   }
 
   async download(): Promise<{ data: Record<string, string>; fingerprint: RemoteFingerprint; syncToken: string | null }> {
-    const accessToken = this.requireToken();
     const existing = await this.findExistingBackupFile();
     if (!existing) {
       throw new Error("No backup found in Google Drive to restore from.");
     }
 
-    const res = await fetch(`${DRIVE_FILES_URL}/${existing.id}?alt=media`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const res = await this.authorizedFetch(`${DRIVE_FILES_URL}/${existing.id}?alt=media`);
 
     if (!res.ok) {
       throw new Error(`Drive download failed: ${res.status} ${await res.text()}`);
@@ -302,7 +292,6 @@ export class GoogleDriveProvider implements BackupProvider {
 
   /** Shared multipart upload body. */
   private async performUpload(existingId: string | null, payload: Record<string, string>): Promise<UploadResult> {
-    const accessToken = this.requireToken();
     const madeAt = new Date().toISOString();
     const syncToken = crypto.randomUUID();
     const fileContent = JSON.stringify({ backedUpAt: madeAt, syncToken, data: payload });
@@ -324,10 +313,9 @@ export class GoogleDriveProvider implements BackupProvider {
       ? `${DRIVE_UPLOAD_URL}/${existingId}?${params.toString()}`
       : `${DRIVE_UPLOAD_URL}?${params.toString()}`;
 
-    const res = await fetch(url, {
+    const res = await this.authorizedFetch(url, {
       method: existingId ? "PATCH" : "POST",
       headers: {
-        Authorization: `Bearer ${accessToken}`,
         "Content-Type": `multipart/related; boundary=${boundary}`,
       },
       body: multipartBody,
@@ -371,6 +359,29 @@ export class GoogleDriveProvider implements BackupProvider {
       fingerprint: { id: result.id, headRevisionId: result.headRevisionId, md5Checksum: result.md5Checksum },
       syncToken: result.syncToken,
     };
+  }
+
+  /**
+   * Attaches the access token, and on a 401 gets a fresh one and retries once:
+   * Google access tokens only last about an hour, and the app can stay open
+   * (or suspended) much longer than that.
+   */
+  private async authorizedFetch(input: string, init: RequestInit = {}): Promise<Response> {
+    const attempt = () =>
+      fetch(input, {
+        ...init,
+        headers: { ...(init.headers ?? {}), Authorization: `Bearer ${this.requireToken()}` },
+      });
+
+    const res = await attempt();
+    if (res.status !== 401) {
+      return res;
+    }
+    this.cachedAccessToken = null;
+    if (!(await this.tryRestoreSession())) {
+      throw new Error("Google session expired and could not be silently refreshed.");
+    }
+    return attempt();
   }
 
   private requireToken(): string {
