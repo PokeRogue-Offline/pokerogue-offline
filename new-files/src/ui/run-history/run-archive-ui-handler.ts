@@ -8,6 +8,7 @@ import { speciesDataRegistry } from "#app/global-species-data-registry";
 import { Button } from "#enums/buttons";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
+import type { Pokemon } from "#field/pokemon";
 import { listRuns, type RunSummary, setFavorite } from "#system/offline/run-archive";
 import { isNuzlocke } from "#system/offline/run-context";
 import { addTextInputObject } from "#ui/text";
@@ -15,9 +16,11 @@ import { UiHandler } from "#ui/ui-handler";
 import { formatLargeNumber } from "#utils/common";
 import i18next from "i18next";
 import { archiveUser, loadRun, modeName, syncArchive, type ViewedRun } from "./run-data";
-import { backButton, COLOR, hints, type KeyName, pill, rect, TEXT, tabStrip, tap, text } from "./run-ui-kit";
+import { backButton, COLOR, hints, type KeyName, paint, pill, rect, TEXT, tabStrip, tap, text } from "./run-ui-kit";
 
 const PAGE_SIZE = 5;
+/** Built pages kept for going back and forth. */
+const KEPT_PAGES = 8;
 const ROW_Y = 17.5;
 const ROW_STEP = 30.5;
 const ROW_HEIGHT = 29.3;
@@ -29,6 +32,13 @@ enum Tab {
   SEARCH,
 }
 
+/** A built page of the list, kept so that going back to it is only a matter of showing it. */
+interface Page {
+  root: Phaser.GameObjects.Container;
+  rowPaint: Map<number, (selected: boolean) => void>;
+  hintLayer: Phaser.GameObjects.Container | null;
+}
+
 interface SpeciesMatch {
   speciesId: number;
   name: string;
@@ -37,7 +47,10 @@ interface SpeciesMatch {
 
 export class RunArchiveUiHandler extends UiHandler {
   private container: Phaser.GameObjects.Container;
+  /** Holds every built page; `content` is the one being built or shown. */
+  private pageLayer: Phaser.GameObjects.Container;
   private content: Phaser.GameObjects.Container;
+  private pages = new Map<string, Page>();
   private searchLayer: Phaser.GameObjects.Container;
   private input: any;
 
@@ -53,15 +66,22 @@ export class RunArchiveUiHandler extends UiHandler {
   /** Rows of the current page, read once per draw. */
   private pageRuns = new Map<string, ViewedRun | null>();
   private generation = 0;
+  /** The controller whose key icons are on screen. */
+  private drawnPad: string | undefined;
+  /** Each run's party, built once: making a Pokemon is slow. */
+  private parties = new Map<string, Pokemon[]>();
+  /** Repaints a row of the page on screen, by run index. */
+  private rowPaint: Page["rowPaint"] = new Map();
+  private hintLayer: Phaser.GameObjects.Container | null = null;
 
   override setup(): void {
     this.container = globalScene.add.container(0, -globalScene.scaledCanvas.height);
     this.container.setVisible(false);
     this.getUi().add(this.container);
 
-    this.content = globalScene.add.container(0, 0);
+    this.pageLayer = globalScene.add.container(0, 0);
     this.searchLayer = globalScene.add.container(0, 0);
-    this.container.add([this.content, this.searchLayer]);
+    this.container.add([this.pageLayer, this.searchLayer]);
 
     globalScene //
       .loadImage("hall_of_fame_red", "ui")
@@ -83,6 +103,7 @@ export class RunArchiveUiHandler extends UiHandler {
     this.failed = false;
     this.getUi().bringToTop(this.container);
     this.container.setVisible(true);
+    this.dropPages();
     this.draw();
 
     syncArchive()
@@ -92,12 +113,15 @@ export class RunArchiveUiHandler extends UiHandler {
         this.runs = runs;
         this.loaded = true;
         if (this.active) {
+          this.dropPages();
           this.draw();
+          this.loadAhead();
         }
       })
       .catch(err => {
         console.error("pkr-offline: could not read the run archive", err);
         this.failed = true;
+        this.dropPages();
         this.draw();
       });
     return true;
@@ -107,8 +131,14 @@ export class RunArchiveUiHandler extends UiHandler {
     super.clear();
     this.generation++;
     this.removeSearchBox();
-    this.content.removeAll(true);
+    this.dropPages();
     this.pageRuns.clear();
+    for (const party of this.parties.values()) {
+      for (const pokemon of party) {
+        pokemon.destroy();
+      }
+    }
+    this.parties.clear();
     this.container.setVisible(false);
   }
 
@@ -140,6 +170,8 @@ export class RunArchiveUiHandler extends UiHandler {
     this.tab = tab;
     this.selected = 0;
     this.species = null;
+    // The search box starts empty again, so the last matches must go too.
+    this.matches = [];
     this.draw();
   }
 
@@ -190,6 +222,8 @@ export class RunArchiveUiHandler extends UiHandler {
   private toggleFavorite(run: RunSummary): void {
     run.isFavorite = !run.isFavorite;
     setFavorite(run.id, run.isFavorite).catch(err => console.warn("pkr-offline: could not save favorite", err));
+    // Kept pages show the old ribbon and the old Favorites list.
+    this.dropPages();
     this.selected = Math.max(0, Math.min(this.selected, this.visibleRuns.length - 1));
     this.draw();
   }
@@ -222,6 +256,11 @@ export class RunArchiveUiHandler extends UiHandler {
   // ── Input ────────────────────────────────────────────────────────────────
 
   override processInput(button: Button): boolean {
+    // Cursor moves only repaint, so rebuild when the key icons belong to another controller.
+    if (globalScene.inputController?.getLastSourceType() !== this.drawnPad) {
+      this.dropPages();
+      this.draw();
+    }
     // While the player types, the keyboard's letters and Backspace are text, not game buttons.
     if (this.inputFocused) {
       if (button === Button.SUBMIT) {
@@ -261,8 +300,7 @@ export class RunArchiveUiHandler extends UiHandler {
           return false;
         }
         const step = button === Button.UP ? -1 : 1;
-        this.selected = (this.selected + step + runs.length) % runs.length;
-        this.draw();
+        this.select((this.selected + step + runs.length) % runs.length);
         break;
       }
       case Button.LEFT:
@@ -315,11 +353,74 @@ export class RunArchiveUiHandler extends UiHandler {
     return success;
   }
 
+  /** Moves the cursor, rebuilding the screen only when the page changes. */
+  private select(index: number): void {
+    const from = this.rowPaint.get(this.selected);
+    const to = this.rowPaint.get(index);
+    const wasFavorite = this.visibleRuns[this.selected]?.isFavorite;
+    this.selected = index;
+    if (!from || !to) {
+      this.draw();
+      return;
+    }
+    from(false);
+    to(true);
+    if (this.visibleRuns[index]?.isFavorite !== wasFavorite) {
+      this.drawHints();
+    }
+  }
+
+  private drawHints(): void {
+    if (!this.hintLayer) {
+      this.hintLayer = globalScene.add.container(0, 0);
+      this.content.add(this.hintLayer);
+    }
+    this.hintLayer.removeAll(true);
+    const keys: [KeyName[], string][] = [
+      [["up", "down"], "Run"],
+      [["left", "right"], "Page"],
+      [["action"], "Open"],
+      [["favorite"], this.visibleRuns[this.selected]?.isFavorite ? "Unfavorite" : "Favorite"],
+    ];
+    if (this.tab === Tab.SEARCH) {
+      keys.push([["search"], "New search"]);
+    }
+    keys.push([["back"], "Back"]);
+    hints(this.hintLayer, keys);
+  }
+
   // ── Drawing ──────────────────────────────────────────────────────────────
 
   private draw(): void {
+    this.drawnPad = globalScene.inputController?.getLastSourceType();
     const generation = ++this.generation;
-    this.content.removeAll(true);
+    if (!this.typing) {
+      this.removeSearchBox();
+    }
+    const key = this.pageKey();
+    const kept = key ? this.pages.get(key) : undefined;
+    // Anything not kept (the search screen, a page left half built) is finished with.
+    const keptRoots = new Set([...this.pages.values()].map(p => p.root));
+    for (const child of [...this.pageLayer.list] as Phaser.GameObjects.Container[]) {
+      if (keptRoots.has(child)) {
+        child.setVisible(child === kept?.root);
+      } else {
+        child.destroy();
+      }
+    }
+    if (kept) {
+      this.content = kept.root;
+      this.rowPaint = kept.rowPaint;
+      this.hintLayer = kept.hintLayer;
+      this.rowPaint.forEach((paintRow, i) => paintRow(i === this.selected));
+      this.drawHints();
+      return;
+    }
+
+    this.content = globalScene.add.container(0, 0);
+    this.pageLayer.add(this.content);
+    this.rowPaint = new Map();
+    this.hintLayer = null;
     const { width, height } = globalScene.scaledCanvas;
     rect(this.content, 0, 0, width, height, COLOR.bg);
     // Swallow taps so nothing underneath reacts to them.
@@ -333,21 +434,73 @@ export class RunArchiveUiHandler extends UiHandler {
       this.drawSearch();
       return;
     }
-    this.removeSearchBox();
-
     if (this.species) {
       const label = `${this.species.name}  ×`;
       const w = pill(this.content, 84, 3.5, label, COLOR.raised, TEXT.accent, 8);
       tap(this.content, 84, 0, w, 15, () => this.newSearch());
     }
-    void this.drawPage(generation);
+    void this.drawPage(generation, key);
+  }
+
+  /** What a kept page is filed under; empty for screens that are not kept. */
+  private pageKey(): string {
+    if (this.typing || !this.loaded) {
+      return "";
+    }
+    return `${this.tab}:${this.species?.speciesId ?? 0}:${Math.floor(this.selected / PAGE_SIZE)}`;
+  }
+
+  private dropPages(): void {
+    this.pages.clear();
+    this.pageLayer.removeAll(true);
+    this.rowPaint = new Map();
+    this.hintLayer = null;
+  }
+
+  private keepPage(key: string): void {
+    this.pages.set(key, { root: this.content, rowPaint: this.rowPaint, hintLayer: this.hintLayer });
+    const [oldest] = this.pages.keys();
+    if (this.pages.size > KEPT_PAGES && oldest !== undefined && oldest !== key) {
+      this.pages.get(oldest)?.root.destroy();
+      this.pages.delete(oldest);
+    }
+  }
+
+  /** The Pokemon on a run's row, made once. */
+  private party(id: string, viewed: ViewedRun): Pokemon[] {
+    let party = this.parties.get(id);
+    if (!party) {
+      party = viewed.run.party.map(data => data.toPokemon());
+      this.parties.set(id, party);
+    }
+    return party;
+  }
+
+  /** Reads the next page and the first favorites ahead of time, one run per turn. */
+  private loadAhead(): void {
+    const favorites = this.runs.filter(r => r.isFavorite).slice(0, PAGE_SIZE);
+    const queue = [...this.runs.slice(PAGE_SIZE, PAGE_SIZE * 2), ...favorites];
+    const generation = this.runs;
+    const next = async () => {
+      const summary = queue.shift();
+      if (!summary || !this.active || generation !== this.runs) {
+        return;
+      }
+      const viewed = this.pageRuns.get(summary.id) ?? (await loadRun(summary).catch(() => null));
+      if (viewed && this.active && generation === this.runs) {
+        this.pageRuns.set(summary.id, viewed);
+        this.party(summary.id, viewed);
+      }
+      setTimeout(next, 60);
+    };
+    setTimeout(next, 250);
   }
 
   private drawEmpty(message: string): void {
     text(this.content, globalScene.scaledCanvas.width / 2, 80, message, 10, TEXT.muted, "center");
   }
 
-  private async drawPage(generation: number): Promise<void> {
+  private async drawPage(generation: number, key: string): Promise<void> {
     const runs = this.visibleRuns;
     const pages = Math.max(1, Math.ceil(runs.length / PAGE_SIZE));
     const page = Math.floor(this.selected / PAGE_SIZE);
@@ -378,19 +531,12 @@ export class RunArchiveUiHandler extends UiHandler {
 
     shown.forEach((run, i) => this.drawRow(run, page * PAGE_SIZE + i, ROW_Y + i * ROW_STEP));
 
-    const keys: [KeyName[], string][] = [
-      [["up", "down"], "Run"],
-      [["left", "right"], "Page"],
-      [["action"], "Open"],
-      [["favorite"], runs[this.selected]?.isFavorite ? "Unfavorite" : "Favorite"],
-    ];
-    if (this.tab === Tab.SEARCH) {
-      keys.push([["search"], "New search"]);
-    }
-    keys.push([["back"], "Back"]);
-    hints(this.content, keys);
+    this.drawHints();
 
     this.drawPager(page, pages);
+    if (key) {
+      this.keepPage(key);
+    }
   }
 
   private drawPager(page: number, pages: number): void {
@@ -410,17 +556,14 @@ export class RunArchiveUiHandler extends UiHandler {
   }
 
   private drawRow(summary: RunSummary, index: number, y: number): void {
-    const selected = index === this.selected;
-    rect(
-      this.content,
-      3,
-      y,
-      314,
-      ROW_HEIGHT,
-      selected ? COLOR.raised : COLOR.panel,
-      3,
-      selected ? COLOR.accent : undefined,
-    );
+    const box = globalScene.add.graphics();
+    this.content.add(box);
+    const paintRow = (selected: boolean) => {
+      const color = selected ? COLOR.raised : COLOR.panel;
+      paint(box, 3, y, 314, ROW_HEIGHT, color, 3, selected ? COLOR.accent : undefined);
+    };
+    paintRow(index === this.selected);
+    this.rowPaint.set(index, paintRow);
 
     const middle = y + ROW_HEIGHT / 2;
     const ribbon = globalScene.add.image(11, middle - 5, "favorite").setAlpha(summary.isFavorite ? 1 : 0.25);
@@ -445,22 +588,19 @@ export class RunArchiveUiHandler extends UiHandler {
       }
       text(this.content, 19, middle + 1, modeName(run), 8.5, TEXT.soft);
 
-      run.party.forEach((data, i) => {
-        const pokemon = data.toPokemon();
+      this.party(summary.id, viewed).forEach((pokemon, i) => {
         const x = 160 + i * 26;
         const icon = globalScene.addPokemonIcon(pokemon, x + 13, middle - 14, 0.5, 0);
         icon.setScale(0.65);
         this.content.add(icon);
         const level = `${i18next.t("saveSlotSelectUiHandler:lv")}${formatLargeNumber(pokemon.level, 1000)}`;
         text(this.content, x + 13, middle + 5, level, 6.8, TEXT.muted, "center");
-        pokemon.destroy();
       });
     }
     text(this.content, 82, middle + 1, new Date(summary.timestamp).toLocaleDateString(), 8.5, TEXT.muted);
 
     tap(this.content, 3, y, 314, ROW_HEIGHT, () => {
-      this.selected = index;
-      this.draw();
+      this.select(index);
       void this.open(summary);
     });
     tap(this.content, 3, y, 16, ROW_HEIGHT, () => this.toggleFavorite(summary));
